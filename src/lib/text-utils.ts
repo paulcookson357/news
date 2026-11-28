@@ -39,7 +39,7 @@ export function decodeAndStripHtml(raw: string): string {
 
 export function cleanHeadline(title: string): string {
   const clean = decodeAndStripHtml(title);
-  // Strip leading wire prefixes and trailing outlet attributions
+  // Strip leading wire prefixes, trailing outlet attributions, and live-blog tags
   return clean
     .replace(
       /^(?:Analysis|Exclusive|Factbox|Explainer|Insight|Focus|Special Report|Update\s*\d*|Breaking|Watch Live|Watch|Live)\s*[:—–-]\s*/i,
@@ -47,6 +47,8 @@ export function cleanHeadline(title: string): string {
     )
     .replace(/\s+-\s+(BBC News|BBC|The Guardian|Sky News|Associated Press|AP News|Reuters|NPR|PBS NewsHour|Al Jazeera|Deutsche Welle|DW|France 24|ABC News|Ars Technica|CNBC|FXStreet|Investing\.com)$/i, '')
     .replace(/\s+\|\s+(BBC News|The Guardian|Sky News|AP News|Al Jazeera|DW|CNBC)$/i, '')
+    .replace(/\s+(?:–|—|-)\s*(?:business|uk politics|politics|markets|global|world|middle east|ukraine|us politics)\s+live$/i, '')
+    .replace(/\s*(?::|–|—|-)\s*live\s+updates?$/i, '')
     .trim();
 }
 
@@ -59,8 +61,33 @@ export function cleanPromoText(text: string): string {
     .replace(/Subscribe (for|to)[^.!?]*[.!?]?/gi, '')
     .replace(/Follow us on[^.!?]*[.!?]?/gi, '')
     .replace(/Get the latest[^.!?]*[.!?]?/gi, '')
+    .replace(/Full report:\s*[^.!?]*[.!?]?/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+export function cleanRssDescription(rawHtml: string, isLiveBlog = false): string {
+  if (!rawHtml) return '';
+  let text = '';
+  try {
+    const $ = cheerio.load(rawHtml);
+    $('ul, ol, aside, figure, figcaption, script, style, table').remove();
+    text = $.root().text();
+  } catch {
+    text = rawHtml;
+  }
+
+  let clean = cleanPromoText(text);
+  if (isLiveBlog) {
+    clean = clean
+      .replace(/^(?:Business|UK politics|Politics|Markets|World)\s+live\s*(?:[–—:-]\s*latest updates?)?\.?\s*/i, '')
+      .replace(/^Rolling coverage of[^.!?]*[.!?]?\s*/gi, '')
+      .replace(/^Follow live updates[^.!?]*[.!?]?\s*/gi, '')
+      .replace(/\b(?:Business|UK politics)\s+live\s*[–—-]\s*latest updates\b\.?\s*/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  return clean;
 }
 
 function splitIntoSentences(text: string): string[] {

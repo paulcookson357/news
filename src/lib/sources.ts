@@ -485,6 +485,17 @@ const EXCLUDED_URL_PATTERNS = [
   /\/cartoon/i,
   /\/pictures\//i,
   /\/in-pictures/i,
+  /\/thefilter(?:-us)?\//i,
+  /\/shopping\//i,
+  /\/deals\//i,
+  /\/best-deals/i,
+  /\/buying-guides?\//i,
+  /\/gift-guides?\//i,
+  /\/voucher/i,
+  /\/coupons?\//i,
+  /\/promo-codes?\//i,
+  /\/recommends?\//i,
+  /\/sports?\/liveblog/i,
 ];
 
 const EXCLUDED_TITLE_PATTERNS = [
@@ -497,6 +508,13 @@ const EXCLUDED_TITLE_PATTERNS = [
   /\bin pictures\b/i,
   /\bwatch:\s/i,
   /\blisten:\s/i,
+  /\b(?:\d+\s+)?(?:best|cheap|top)\b[^:]*\b(?:deals?|sales?|discounts?|buys?|gifts?|picks?)\b/i,
+  /^we found\s+\d+\b.*\bdeals?\b/i,
+  /\bdeals?\s+(?:we found|you can|worth buying|to shop|ars could find)\b/i,
+  /\bblack friday\s+(?:deals?|sales?\s+live|guide|picks?|bargains?)\b/i,
+  /\bcyber monday\s+(?:deals?|sales?\s+live|guide|picks?|bargains?)\b/i,
+  /\bamazon prime day\s+(?:deals?|guide|picks?)\b/i,
+  /\b(?:buying guide|gift guide|promo code|discount code|coupon code)\b/i,
 ];
 
 export function isFactualNewsUrl(rawUrl: string, title = ''): boolean {
@@ -508,6 +526,20 @@ export function isFactualNewsUrl(rawUrl: string, title = ''): boolean {
     if (pattern.test(title)) return false;
   }
   return true;
+}
+
+export function isLiveBlogUrl(rawUrl: string, title = ''): boolean {
+  if (rawUrl && (/\/live(?:-|\/)/i.test(rawUrl) || /liveblog/i.test(rawUrl))) {
+    return true;
+  }
+  if (
+    title &&
+    (/\b(?:business live|uk politics live|politics live|markets live|live updates)\b/i.test(title) ||
+      /(?:–|—|-|:)\s*live(?:\s+updates)?$/i.test(title.trim()))
+  ) {
+    return true;
+  }
+  return false;
 }
 
 export function extractBingTargetUrl(rawUrl: string): string {

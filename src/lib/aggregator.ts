@@ -4,11 +4,12 @@ import {
   type FeedConfig,
   getReputableMeta,
   isFactualNewsUrl,
+  isLiveBlogUrl,
 } from './sources';
 import { getCachedRawArticles, saveEdition } from './storage';
 import {
   cleanHeadline,
-  cleanPromoText,
+  cleanRssDescription,
   computeSimilarity,
   extractKeywords,
   makeStoryId,
@@ -353,9 +354,10 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
   const articles: RawArticle[] = [];
 
   for (const entry of entries.slice(0, 28)) {
+    const isLive = isLiveBlogUrl(entry.link, entry.title);
     const title = cleanHeadline(entry.title);
     if (!title || title.length < 18) continue;
-    if (!isFactualNewsUrl(entry.link, title)) continue;
+    if (!isFactualNewsUrl(entry.link, title) || !isFactualNewsUrl(entry.link, entry.title)) continue;
 
     const ageMs = now - Date.parse(entry.publishedAt);
     if (ageMs > MAX_AGE_MS) continue;
@@ -375,14 +377,29 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
           type: feed.type,
         };
 
-    const rawSnippet = cleanPromoText(entry.description);
+    const rawSnippet = cleanRssDescription(entry.description, isLive);
     // Google News RSS descriptions often just echo "<headline> <Outlet>"
     const echoesHeadline =
       rawSnippet.toLowerCase().startsWith(title.toLowerCase().slice(0, 32)) &&
       rawSnippet.length < title.length + 35;
+
+    let liveBlogMismatch = false;
+    if (isLive && rawSnippet.length > 0) {
+      const titleKw = extractKeywords(title);
+      const snippetKw = extractKeywords(rawSnippet);
+      const tokenSet = new Set(titleKw.tokens);
+      const nounSet = new Set(titleKw.properNouns);
+      const sharedTokens = snippetKw.tokens.filter((t) => tokenSet.has(t)).length;
+      const sharedNouns = snippetKw.properNouns.filter((n) => nounSet.has(n)).length;
+      if (sharedTokens === 0 && sharedNouns === 0) {
+        liveBlogMismatch = true;
+      }
+    }
+
     const snippet =
       (feed.isGoogleProxy && (rawSnippet.length < 40 || echoesHeadline)) ||
-      echoesHeadline
+      echoesHeadline ||
+      liveBlogMismatch
         ? ''
         : rawSnippet;
 
