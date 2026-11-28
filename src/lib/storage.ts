@@ -500,6 +500,92 @@ export async function loadStoryById(id: string): Promise<StorySummary | null> {
   return null;
 }
 
+export async function loadRelatedStories(
+  section: StoryCategory,
+  excludeId: string,
+  limit = 3
+): Promise<StorySummary[]> {
+  const store = getStore();
+  const cfg = getSupabaseConfig();
+
+  if (cfg) {
+    try {
+      const res = await fetchWithRetry(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&section=eq.${encodeURIComponent(
+          section
+        )}&id=neq.${encodeURIComponent(
+          excludeId
+        )}&order=published_at.desc&limit=${limit}`,
+        {
+          headers: buildSupabaseHeaders(cfg.key),
+        }
+      );
+      if (res.ok) {
+        const rows = (await res.json()) as SupabaseStoryRow[];
+        if (Array.isArray(rows) && rows.length > 0) {
+          return rows.map(mapStoryRow);
+        }
+      }
+    } catch {
+      // Fall back to local cache
+    }
+  }
+
+  return (store.edition?.stories ?? [])
+    .filter((s) => s.section === section && s.id !== excludeId)
+    .slice(0, limit);
+}
+
+export async function searchArchiveStories(
+  query: string,
+  limit = 24
+): Promise<StorySummary[]> {
+  const sanitized = query
+    .trim()
+    .replace(/[%,()*"'\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (sanitized.length < 2) return [];
+
+  const store = getStore();
+  const cfg = getSupabaseConfig();
+
+  if (cfg) {
+    try {
+      const pattern = `*${sanitized}*`;
+      const orFilter = `(${[
+        `title.ilike.${pattern}`,
+        `summary.ilike.${pattern}`,
+        `primary_source.ilike.${pattern}`,
+      ].join(',')})`;
+      const res = await fetchWithRetry(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&or=${encodeURIComponent(
+          orFilter
+        )}&order=published_at.desc&limit=${limit}`,
+        {
+          headers: buildSupabaseHeaders(cfg.key),
+        }
+      );
+      if (res.ok) {
+        const rows = (await res.json()) as SupabaseStoryRow[];
+        return rows.map(mapStoryRow);
+      }
+    } catch {
+      // Fall back to local edition search
+    }
+  }
+
+  const lower = sanitized.toLowerCase();
+  return (store.edition?.stories ?? [])
+    .filter(
+      (s) =>
+        s.title.toLowerCase().includes(lower) ||
+        s.summary.toLowerCase().includes(lower) ||
+        s.sources.some((src) => src.name.toLowerCase().includes(lower))
+    )
+    .slice(0, limit);
+}
+
 export async function loadDeepDive(
   id: string
 ): Promise<DeepDiveArticle | null> {

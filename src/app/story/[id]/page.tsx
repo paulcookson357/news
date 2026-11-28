@@ -1,7 +1,7 @@
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { StoryDeepDiveClient } from '@/components/StoryDeepDiveClient';
-import { loadDeepDive, loadStoryById } from '@/lib/storage';
+import { loadDeepDive, loadRelatedStories, loadStoryById } from '@/lib/storage';
 
 async function StoryDeepDiveLoader({
   params,
@@ -16,11 +16,15 @@ async function StoryDeepDiveLoader({
     loadDeepDive(decodedId),
   ]);
 
+  const section = initialArticle?.section ?? initialStory?.section ?? 'world';
+  const relatedStories = await loadRelatedStories(section, decodedId, 3);
+
   return (
     <StoryDeepDiveClient
       storyId={decodedId}
       initialStory={initialStory}
       initialArticle={initialArticle}
+      relatedStories={relatedStories}
     />
   );
 }

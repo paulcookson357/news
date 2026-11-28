@@ -149,6 +149,42 @@ export function FrontPageClient({
   const [isLoadingEdition, setIsLoadingEdition] = useState(false);
   const [updateStats, setUpdateStats] = useState<UpdateStats | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [archiveSearchResults, setArchiveSearchResults] = useState<
+    StorySummary[]
+  >([]);
+  const [isSearchingArchive, setIsSearchingArchive] = useState(false);
+
+  const trimmedSearch = searchQuery.trim();
+
+  useEffect(() => {
+    if (trimmedSearch.length < 2) return;
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsSearchingArchive(true);
+      try {
+        const res = await fetch(
+          `/api/news/search?q=${encodeURIComponent(trimmedSearch)}`,
+          { signal: controller.signal, cache: 'no-store' }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { stories?: StorySummary[] };
+        if (active && Array.isArray(data.stories)) {
+          setArchiveSearchResults(data.stories);
+        }
+      } catch {
+        // Ignore aborted or transient errors while typing
+      } finally {
+        if (active) setIsSearchingArchive(false);
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [trimmedSearch]);
 
   const latestArchiveId = archive[0]?.id;
   const isViewingArchive =
@@ -298,7 +334,17 @@ export function FrontPageClient({
 
   // Above-the-fold Front Page curation (when not actively searching)
   const isDefaultFrontPage =
-    activeSection === 'front' && searchQuery.trim().length === 0;
+    activeSection === 'front' && trimmedSearch.length === 0;
+
+  const archiveOnlyResults = useMemo(() => {
+    if (trimmedSearch.length < 2) return [];
+    const currentIds = new Set(filteredStories.map((s) => s.id));
+    return archiveSearchResults.filter(
+      (s) =>
+        !currentIds.has(s.id) &&
+        (activeSection === 'front' || s.section === activeSection)
+    );
+  }, [archiveSearchResults, filteredStories, trimmedSearch, activeSection]);
 
   const {
     leadStory,
@@ -408,14 +454,16 @@ export function FrontPageClient({
             </button>
           </div>
         )}
-        {filteredStories.length === 0 ? (
+        {filteredStories.length === 0 &&
+        (trimmedSearch.length < 2 ||
+          (!isSearchingArchive && archiveOnlyResults.length === 0)) ? (
           <div className="border border-[#D4CCC0] bg-[#EFEAE0]/50 p-8 text-center my-8">
             <h2 className="font-display text-2xl font-bold text-[#141413]">
               No matching dispatches found
             </h2>
             <p className="mt-2 font-editorial text-base text-[#5C574F]">
               {searchQuery
-                ? `No headlines matched "${searchQuery}". Clear the filter or click Update News to poll the latest wires.`
+                ? `No headlines matched "${searchQuery}" across the current edition or 14-day archive.`
                 : 'Click "Update News" above to fetch the latest stories from our free internet sources.'}
             </p>
           </div>
@@ -599,6 +647,66 @@ export function FrontPageClient({
                 </div>
               ))}
             </div>
+
+            {trimmedSearch.length >= 2 &&
+              (isSearchingArchive || archiveOnlyResults.length > 0) && (
+                <div className="mt-8 pt-5 double-rule-top">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D4CCC0] pb-2 mb-5">
+                    <h3 className="font-display text-2xl font-bold text-[#141413]">
+                      From the 14-Day Archive
+                    </h3>
+                    <span className="font-ui text-xs uppercase tracking-[0.12em] text-[#5C574F]">
+                      {isSearchingArchive
+                        ? 'Searching archive…'
+                        : `${archiveOnlyResults.length} older ${
+                            archiveOnlyResults.length === 1
+                              ? 'dispatch'
+                              : 'dispatches'
+                          }`}
+                    </span>
+                  </div>
+
+                  {archiveOnlyResults.length > 0 && (
+                    <div className="divide-y divide-[#D4CCC0]">
+                      {chunkIntoThree(archiveOnlyResults).map(
+                        (row, rowIdx) => (
+                          <div
+                            key={rowIdx}
+                            className={`py-5 first:pt-0 last:pb-0 grid grid-cols-1 ${
+                              row.length === 1
+                                ? ''
+                                : row.length === 2
+                                  ? 'md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#D4CCC0]'
+                                  : 'md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#D4CCC0]'
+                            }`}
+                          >
+                            {row.map((story, colIdx) => (
+                              <div
+                                key={story.id}
+                                className={`flex py-4 first:pt-0 last:pb-0 md:py-0 ${
+                                  row.length === 1
+                                    ? ''
+                                    : row.length === 2
+                                      ? colIdx === 0
+                                        ? 'md:pr-6'
+                                        : 'md:pl-6'
+                                      : colIdx === 0
+                                        ? 'md:pr-6'
+                                        : colIdx === 1
+                                          ? 'md:px-6'
+                                          : 'md:pl-6'
+                                }`}
+                              >
+                                <StoryCard story={story} variant="standard" />
+                              </div>
+                            ))}
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
           </section>
         )}
       </main>

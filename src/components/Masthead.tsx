@@ -420,8 +420,8 @@ export function Masthead({
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Filter headlines…"
-              aria-label="Filter headlines"
+              placeholder="Search headlines & archive…"
+              aria-label="Search headlines and 14-day archive"
               className="w-full border border-[#D4CCC0] bg-[#EFEAE0]/60 py-1 pl-8 pr-7 font-ui text-xs text-[#141413] placeholder:text-[#5C574F]/80 focus:border-[#141413] focus:bg-[#F7F4EE] focus:outline-none"
             />
             {searchQuery && (

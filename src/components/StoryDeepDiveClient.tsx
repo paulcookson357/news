@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BookOpenCheck,
+  Clock,
   ExternalLink,
   RefreshCw,
   Scale,
@@ -14,18 +15,20 @@ import { SECTION_LABELS } from '@/lib/sources';
 import type { DeepDiveArticle, StorySummary } from '@/lib/types';
 import { DispatchLoadingDesk } from './DispatchLoadingDesk';
 import { Footer } from './Footer';
-import { formatStoryTime } from './StoryCard';
+import { formatStoryTime, StoryCard } from './StoryCard';
 
 interface StoryDeepDiveClientProps {
   storyId: string;
   initialStory: StorySummary | null;
   initialArticle: DeepDiveArticle | null;
+  relatedStories?: StorySummary[];
 }
 
 export function StoryDeepDiveClient({
   storyId,
   initialStory,
   initialArticle,
+  relatedStories = [],
 }: StoryDeepDiveClientProps) {
   const [story, setStory] = useState<StorySummary | null>(initialStory);
   const [article, setArticle] = useState<DeepDiveArticle | null>(
@@ -33,6 +36,7 @@ export function StoryDeepDiveClient({
   );
   const [loading, setLoading] = useState<boolean>(!initialArticle);
   const [error, setError] = useState<string | null>(null);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const runDeepDiveSearch = useCallback(
     async (storyPayload: StorySummary | null, forceRefresh = false) => {
@@ -152,6 +156,21 @@ export function StoryDeepDiveClient({
 
   const displayTitle = article?.title || story?.title || 'Dispatch Report';
   const displaySection = article?.section || story?.section || 'world';
+  const readingMinutes = article
+    ? Math.max(
+        1,
+        Math.round(
+          article.sections
+            .flatMap((sec) => sec.paragraphs)
+            .join(' ')
+            .trim()
+            .split(/\s+/)
+            .filter(Boolean).length / 220
+        )
+      )
+    : null;
+  const leadPhotoUrl = !photoFailed ? story?.imageUrl : undefined;
+  const leadPhotoCredit = story?.imageSource || story?.primarySource;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
@@ -229,6 +248,15 @@ export function StoryDeepDiveClient({
               </span>
               <span className="text-[#D4CCC0]">|</span>
               <span>Compiled {formatStoryTime(article.generatedAt)}</span>
+              {readingMinutes !== null && (
+                <>
+                  <span className="text-[#D4CCC0]">|</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-[#141413]">
+                    <Clock className="h-3.5 w-3.5 text-[#8B1E24]" />
+                    <span>{readingMinutes} min read</span>
+                  </span>
+                </>
+              )}
               {article.searchQueriesUsed.length > 0 && (
                 <>
                   <span className="text-[#D4CCC0]">|</span>
@@ -277,6 +305,27 @@ export function StoryDeepDiveClient({
             <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-0">
               {/* Main Editorial Column */}
               <div className="lg:col-span-8 lg:pr-8">
+                {leadPhotoUrl && (
+                  <figure className="mb-6">
+                    <div className="aspect-[16/9] w-full overflow-hidden border border-[#D4CCC0] bg-[#EFEAE0]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={leadPhotoUrl}
+                        alt={displayTitle}
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => setPhotoFailed(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    {leadPhotoCredit && (
+                      <figcaption className="mt-1.5 font-ui text-[10px] uppercase tracking-[0.08em] text-[#5C574F]">
+                        Photo: {leadPhotoCredit}
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
+
                 <div className="space-y-8">
                   {article.sections.map((section, secIdx) => (
                     <section key={section.heading}>
@@ -385,6 +434,43 @@ export function StoryDeepDiveClient({
                 </p>
               </div>
             </section>
+
+            {/* Related Dispatches */}
+            {relatedStories.length > 0 && (
+              <section
+                aria-label="Related Dispatches"
+                className="mt-10 pt-6 double-rule-top"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D4CCC0] pb-2.5 mb-5">
+                  <h2 className="font-display text-2xl font-bold tracking-tight text-[#141413]">
+                    Related Dispatches
+                  </h2>
+                  <Link
+                    href="/"
+                    className="font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
+                  >
+                    More in {SECTION_LABELS[displaySection]} →
+                  </Link>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#D4CCC0]">
+                  {relatedStories.map((rel, idx) => (
+                    <div
+                      key={rel.id}
+                      className={`flex py-4 first:pt-0 last:pb-0 md:py-0 ${
+                        idx === 0
+                          ? 'md:pr-6'
+                          : idx === 1
+                            ? 'md:px-6'
+                            : 'md:pl-6'
+                      }`}
+                    >
+                      <StoryCard story={rel} variant="standard" />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
           </>
         )}
       </main>

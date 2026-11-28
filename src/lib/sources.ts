@@ -395,6 +395,15 @@ export const RSS_FEEDS: FeedConfig[] = [
     section: 'business',
     url: 'https://www.france24.com/en/business-tech/rss',
   },
+  {
+    name: 'Reuters',
+    domain: 'reuters.com',
+    region: 'International',
+    type: 'Wire Agency',
+    section: 'business',
+    url: 'https://news.google.com/rss/search?q=site:reuters.com/business+OR+site:reuters.com/markets+when:2d&hl=en-GB&gl=GB&ceid=GB:en',
+    isGoogleProxy: true,
+  },
 
   // Science & Technology
   {

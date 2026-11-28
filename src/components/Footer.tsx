@@ -3,6 +3,7 @@ const REPUTABLE_SOURCE_LIST = [
   'The Guardian',
   'Sky News',
   'Associated Press',
+  'Reuters',
   'Deutsche Welle',
   'France 24',
   'Al Jazeera',

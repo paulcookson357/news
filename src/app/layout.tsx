@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Newsreader, Playfair_Display } from 'next/font/google';
 import './globals.css';
 
@@ -22,10 +22,23 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
+export const viewport: Viewport = {
+  themeColor: '#141413',
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: 'The Meridian — Independent Broadsheet & Multi-Source News',
   description:
     'A balanced, factual broadsheet newspaper aggregating verified free reporting from UK and international sources, with live multi-source deep-dive dispatches.',
+  applicationName: 'The Meridian',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'The Meridian',
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
