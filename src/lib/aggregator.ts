@@ -1,12 +1,21 @@
 import { XMLParser } from 'fast-xml-parser';
 import {
+  applyInterestCuration,
+  buildDynamicInterestFeeds,
+} from './interests';
+import {
+  extractBingTargetUrl,
   RSS_FEEDS,
   type FeedConfig,
   getReputableMeta,
   isFactualNewsUrl,
   isLiveBlogUrl,
 } from './sources';
-import { getCachedRawArticles, saveEdition } from './storage';
+import {
+  getCachedRawArticles,
+  loadInterestProfile,
+  saveEdition,
+} from './storage';
 import {
   cleanHeadline,
   cleanRssDescription,
@@ -17,8 +26,10 @@ import {
 } from './text-utils';
 import type {
   Edition,
+  EditionSection,
   EditionSlot,
   RawArticle,
+  SourceMeta,
   StoryCategory,
   StorySource,
   StorySummary,
@@ -47,6 +58,7 @@ interface ParsedFeedEntry {
   link: string;
   description: string;
   publishedAt: string;
+  sourceUrl?: string;
   imageUrl?: string;
   imageWidth?: number;
 }
@@ -264,6 +276,16 @@ function safeIsoDate(rawDate: string): string {
   return new Date(clamped).toISOString();
 }
 
+function extractSourceUrl(rawSource: unknown): string | undefined {
+  if (typeof rawSource === 'object' && rawSource !== null) {
+    const rec = rawSource as Record<string, unknown>;
+    if (typeof rec['@_url'] === 'string' && rec['@_url'].trim()) {
+      return rec['@_url'].trim();
+    }
+  }
+  return undefined;
+}
+
 export function parseRssOrAtomXml(xml: string): ParsedFeedEntry[] {
   const doc = xmlParser.parse(xml) as Record<string, unknown>;
   const results: ParsedFeedEntry[] = [];
@@ -281,6 +303,7 @@ export function parseRssOrAtomXml(xml: string): ParsedFeedEntry[] {
     const rawDescription = extractTextField(rec.description);
     const rawSummary = extractTextField(rec.summary);
     const description = rawDescription || contentEncoded || rawSummary;
+    const sourceUrl = extractSourceUrl(rec.source);
     const pubDate =
       extractTextField(rec.pubDate) ||
       extractTextField(rec['dc:date']) ||
@@ -297,6 +320,7 @@ export function parseRssOrAtomXml(xml: string): ParsedFeedEntry[] {
         link,
         description,
         publishedAt: safeIsoDate(pubDate),
+        sourceUrl,
         imageUrl: img.url,
         imageWidth: img.width,
       });
@@ -353,29 +377,46 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
   const now = Date.now();
   const articles: RawArticle[] = [];
 
-  for (const entry of entries.slice(0, 28)) {
-    const isLive = isLiveBlogUrl(entry.link, entry.title);
+  for (const entry of entries.slice(0, feed.isTopicSearch ? 18 : 28)) {
+    const entryUrl = feed.isBingSearch
+      ? extractBingTargetUrl(entry.link)
+      : entry.link;
+    const isLive = isLiveBlogUrl(entryUrl, entry.title);
     const title = cleanHeadline(entry.title);
     if (!title || title.length < 18) continue;
-    if (!isFactualNewsUrl(entry.link, title) || !isFactualNewsUrl(entry.link, entry.title)) continue;
+    if (
+      !isFactualNewsUrl(entryUrl, title) ||
+      !isFactualNewsUrl(entryUrl, entry.title)
+    ) {
+      continue;
+    }
 
     const ageMs = now - Date.parse(entry.publishedAt);
     if (ageMs > MAX_AGE_MS) continue;
 
-    // For non-Google-proxy feeds, keep only matching reputable domains if redirected
-    const meta = feed.isGoogleProxy
-      ? {
-          name: feed.name,
-          domain: feed.domain,
-          region: feed.region,
-          type: feed.type,
-        }
-      : getReputableMeta(entry.link) ?? {
-          name: feed.name,
-          domain: feed.domain,
-          region: feed.region,
-          type: feed.type,
-        };
+    // Topic search wires must resolve to an approved outlet in REPUTABLE_DOMAINS
+    let meta: SourceMeta | null;
+    if (feed.isTopicSearch) {
+      const domainUrl = feed.isBingSearch
+        ? entryUrl
+        : entry.sourceUrl || entryUrl;
+      meta = getReputableMeta(domainUrl);
+      if (!meta) continue;
+    } else if (feed.isGoogleProxy) {
+      meta = {
+        name: feed.name,
+        domain: feed.domain,
+        region: feed.region,
+        type: feed.type,
+      };
+    } else {
+      meta = getReputableMeta(entryUrl) ?? {
+        name: feed.name,
+        domain: feed.domain,
+        region: feed.region,
+        type: feed.type,
+      };
+    }
 
     const rawSnippet = cleanRssDescription(entry.description, isLive);
     // Google News RSS descriptions often just echo "<headline> <Outlet>"
@@ -410,9 +451,11 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
       id: makeStoryId(title),
       title,
       snippet,
-      url: entry.link,
+      url: entryUrl,
       publishedAt: entry.publishedAt,
       section: feed.section,
+      topicSlug: feed.topicSlug,
+      topicLabel: feed.topicLabel,
       name: meta.name,
       domain: meta.domain,
       region: meta.region,
@@ -430,7 +473,7 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
 interface StoryCluster {
   lead: RawArticle;
   members: RawArticle[];
-  sectionCounts: Record<StoryCategory, number>;
+  sectionCounts: Record<string, number>;
 }
 
 function clusterArticles(articles: RawArticle[]): StorySummary[] {
@@ -483,11 +526,7 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
         lead: article,
         members: [article],
         sectionCounts: {
-          uk: article.section === 'uk' ? 1 : 0,
-          world: article.section === 'world' ? 1 : 0,
-          business: article.section === 'business' ? 1 : 0,
-          tech: article.section === 'tech' ? 1 : 0,
-          environment: article.section === 'environment' ? 1 : 0,
+          [article.section]: 1,
         },
       });
     }
@@ -506,13 +545,14 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
     });
 
     const primary = sortedMembers[0];
-    // Pick the section most represented in the cluster (with UK priority for ties)
+    // Pick the section most represented in the cluster
     const sectionEntries = Object.entries(cluster.sectionCounts) as [
       StoryCategory,
       number,
     ][];
     sectionEntries.sort((a, b) => b[1] - a[1]);
     const section = sectionEntries[0][1] > 0 ? sectionEntries[0][0] : primary.section;
+    const topicMember = sortedMembers.find((m) => m.topicSlug && m.topicLabel);
 
     const latestPublished = sortedMembers.reduce(
       (acc, m) => (m.publishedAt > acc ? m.publishedAt : acc),
@@ -558,6 +598,13 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
       title: primary.title,
       summary: summaryText,
       section,
+      sectionLabel:
+        topicMember && section === topicMember.topicSlug
+          ? topicMember.topicLabel
+          : undefined,
+      matchedTopic: topicMember
+        ? { slug: topicMember.topicSlug!, label: topicMember.topicLabel! }
+        : undefined,
       publishedAt: latestPublished,
       sources,
       primarySource: primary.name,
@@ -570,47 +617,41 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
   return summaries;
 }
 
-function curateBalancedEdition(allStories: StorySummary[]): StorySummary[] {
-  const categories: StoryCategory[] = [
-    'uk',
-    'world',
-    'business',
-    'tech',
-    'environment',
-  ];
-  const targetPerCategory: Record<StoryCategory, number> = {
-    uk: 19,
-    world: 16,
-    business: 19,
-    tech: 9,
-    environment: 8,
-  };
-
-  const maxPerOutletByCategory: Record<StoryCategory, number> = {
-    uk: 7,
-    world: 4,
-    business: 4,
-    tech: 4,
-    environment: 4,
+function curateBalancedEdition(
+  allStories: StorySummary[],
+  sections: EditionSection[]
+): StorySummary[] {
+  const customCount = sections.filter((s) => s.isCustom).length;
+  const baseTargets: Record<string, number> = {
+    uk: Math.max(15, 20 - customCount),
+    world: Math.max(13, 17 - Math.floor(customCount / 2)),
+    business: Math.max(15, 20 - customCount),
+    tech: Math.max(8, 11 - Math.floor(customCount / 2)),
   };
 
   const selected: StorySummary[] = [];
   const usedIds = new Set<string>();
 
-  for (const cat of categories) {
+  for (const sec of sections) {
     const pool = allStories
-      .filter((s) => s.section === cat)
+      .filter((s) => s.section === sec.id && !usedIds.has(s.id))
       .sort((a, b) => b.score - a.score);
+
+    const target = sec.isCustom
+      ? customCount <= 2
+        ? 9
+        : 7
+      : (baseTargets[sec.id] ?? 10);
+    const maxPerOutlet = sec.id === 'uk' ? 7 : 4;
 
     const catPicked: StorySummary[] = [];
     const outletCounts: Record<string, number> = {};
-    const maxPerOutlet = maxPerOutletByCategory[cat];
 
     // First pass: ensure publisher diversity within each section
     for (const story of pool) {
-      if (catPicked.length >= targetPerCategory[cat]) break;
+      if (catPicked.length >= target) break;
       const count = outletCounts[story.primarySource] ?? 0;
-      if (count >= maxPerOutlet && pool.length > targetPerCategory[cat]) continue;
+      if (count >= maxPerOutlet && pool.length > target) continue;
       catPicked.push(story);
       usedIds.add(story.id);
       outletCounts[story.primarySource] = count + 1;
@@ -618,7 +659,7 @@ function curateBalancedEdition(allStories: StorySummary[]): StorySummary[] {
 
     // Second pass: fill remaining slots if needed
     for (const story of pool) {
-      if (catPicked.length >= targetPerCategory[cat]) break;
+      if (catPicked.length >= target) break;
       if (!usedIds.has(story.id)) {
         catPicked.push(story);
         usedIds.add(story.id);
@@ -682,22 +723,20 @@ async function fetchOgImage(articleUrl: string): Promise<string | undefined> {
   }
 }
 
-async function enrichFeaturedStoryImages(stories: StorySummary[]): Promise<void> {
+async function enrichFeaturedStoryImages(
+  stories: StorySummary[],
+  sections: EditionSection[]
+): Promise<void> {
   if (stories.length === 0) return;
 
-  const categories: StoryCategory[] = [
-    'uk',
-    'world',
-    'business',
-    'tech',
-    'environment',
-  ];
+  const categories = sections.map((sec) => sec.id);
 
-  // Mirror FrontPageClient's Option A photo slots so every featured slot gets a sharp image
+  // Mirror FrontPageClient's photo slots so every featured slot gets a sharp image
   const lead =
     stories.find(
       (s) =>
-        s.sources.length >= 2 && (s.section === 'uk' || s.section === 'world')
+        (s.sources.length >= 2 || Boolean(s.matchedTopic)) &&
+        (s.section === 'uk' || s.section === 'world' || Boolean(s.matchedTopic))
     ) ?? stories[0];
 
   const aboveFoldUsed = new Set<string>([lead.id]);
@@ -761,8 +800,12 @@ export async function fetchLatestEdition(
   explicitSlot?: EditionSlot
 ): Promise<{ edition: Edition; stats: UpdateStats }> {
   const start = Date.now();
+  const interestProfile = await loadInterestProfile(true);
+  const dynamicFeeds = buildDynamicInterestFeeds(interestProfile);
+  const allFeeds = [...RSS_FEEDS, ...dynamicFeeds];
+
   const settled = await Promise.allSettled(
-    RSS_FEEDS.map((feed) => fetchSingleFeed(feed))
+    allFeeds.map((feed) => fetchSingleFeed(feed))
   );
 
   const rawArticles: RawArticle[] = [];
@@ -772,16 +815,25 @@ export async function fetchLatestEdition(
   settled.forEach((result, idx) => {
     if (result.status === 'fulfilled') {
       sourcesSucceeded++;
-      if (result.value.length > 0) {
-        activeSourceSet.add(RSS_FEEDS[idx].name);
+      if (!allFeeds[idx].isTopicSearch && result.value.length > 0) {
+        activeSourceSet.add(allFeeds[idx].name);
+      } else if (allFeeds[idx].isTopicSearch) {
+        result.value.forEach((art) => activeSourceSet.add(art.name));
       }
       rawArticles.push(...result.value);
     }
   });
 
   const clustered = clusterArticles(rawArticles);
-  const curated = curateBalancedEdition(clustered);
-  await enrichFeaturedStoryImages(curated);
+  const { stories: interestScoredStories, sections } = applyInterestCuration(
+    clustered,
+    interestProfile
+  );
+  const curated = curateBalancedEdition(interestScoredStories, sections);
+  const activeSections = sections.filter(
+    (sec) => !sec.isCustom || curated.some((s) => s.section === sec.id)
+  );
+  await enrichFeaturedStoryImages(curated, activeSections);
 
   const now = new Date();
   const slotInfo = resolveEditionSlotInfo(now, explicitSlot);
@@ -792,7 +844,8 @@ export async function fetchLatestEdition(
     editionDay: slotInfo.editionDay,
     editionSlot: slotInfo.editionSlot,
     stories: curated,
-    sourcesChecked: RSS_FEEDS.length,
+    sections: activeSections,
+    sourcesChecked: allFeeds.length,
     sourcesSucceeded,
     activeSourceNames: Array.from(activeSourceSet).sort(),
   };
@@ -809,7 +862,7 @@ export async function fetchLatestEdition(
     stats: {
       newStoriesCount,
       totalStoriesCount: curated.length,
-      sourcesChecked: RSS_FEEDS.length,
+      sourcesChecked: allFeeds.length,
       sourcesSucceeded,
       durationMs: Date.now() - start,
     },

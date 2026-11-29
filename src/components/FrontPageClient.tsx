@@ -1,32 +1,28 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { SECTION_LABELS } from '@/lib/sources';
+import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from '@/lib/sources';
 import type {
   Edition,
   EditionArchiveItem,
+  EditionSection,
+  InterestProfile,
   NewsSection,
-  StoryCategory,
   StorySummary,
   UpdateStats,
 } from '@/lib/types';
 import { Footer } from './Footer';
+import { InterestsProvider } from './InterestsContext';
 import { Masthead } from './Masthead';
 import { StoryCard } from './StoryCard';
 
 interface FrontPageClientProps {
   initialEdition: Edition;
   initialArchive?: EditionArchiveItem[];
+  initialInterests?: InterestProfile;
 }
 
 const EDITION_STORAGE_KEY = 'meridian_edition_v2';
-const SECTION_ORDER: StoryCategory[] = [
-  'uk',
-  'world',
-  'business',
-  'tech',
-  'environment',
-];
 
 function chunkIntoThree<T>(items: T[]): T[][] {
   const rows: T[][] = [];
@@ -140,6 +136,7 @@ function SectionFolioGrid({ items }: { items: StorySummary[] }) {
 export function FrontPageClient({
   initialEdition,
   initialArchive = [],
+  initialInterests,
 }: FrontPageClientProps) {
   const [edition, setEdition] = useState<Edition>(initialEdition);
   const [archive, setArchive] = useState<EditionArchiveItem[]>(initialArchive);
@@ -316,12 +313,51 @@ export function FrontPageClient({
     }
   };
 
+  const activeSections = useMemo<EditionSection[]>(() => {
+    const base =
+      edition.sections && edition.sections.length > 0
+        ? edition.sections
+        : DEFAULT_EDITION_SECTIONS;
+
+    if (!isViewingArchive) {
+      return base.filter((sec) => sec.id !== 'environment');
+    }
+
+    const ids = new Set(base.map((s) => s.id));
+    const extras: EditionSection[] = [];
+    for (const story of edition.stories) {
+      if (!ids.has(story.section)) {
+        ids.add(story.section);
+        extras.push({
+          id: story.section,
+          label: getSectionLabel(story.section, story.sectionLabel),
+          isCustom: Boolean(story.matchedTopic),
+        });
+      }
+    }
+    return [...base, ...extras];
+  }, [edition.sections, edition.stories, isViewingArchive]);
+
+  const effectiveActiveSection =
+    activeSection === 'front' ||
+    activeSections.some((sec) => sec.id === activeSection)
+      ? activeSection
+      : 'front';
+
+  const activeSectionMeta = activeSections.find(
+    (sec) => sec.id === effectiveActiveSection
+  );
+
   const filteredStories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const visibleStories = isViewingArchive
+      ? edition.stories
+      : edition.stories.filter((s) => s.section !== 'environment');
+
     const base =
-      activeSection === 'front'
-        ? edition.stories
-        : edition.stories.filter((s) => s.section === activeSection);
+      effectiveActiveSection === 'front'
+        ? visibleStories
+        : visibleStories.filter((s) => s.section === effectiveActiveSection);
 
     if (!q) return base;
     return base.filter(
@@ -330,11 +366,11 @@ export function FrontPageClient({
         s.summary.toLowerCase().includes(q) ||
         s.sources.some((src) => src.name.toLowerCase().includes(q))
     );
-  }, [edition.stories, activeSection, searchQuery]);
+  }, [edition.stories, effectiveActiveSection, searchQuery, isViewingArchive]);
 
   // Above-the-fold Front Page curation (when not actively searching)
   const isDefaultFrontPage =
-    activeSection === 'front' && trimmedSearch.length === 0;
+    effectiveActiveSection === 'front' && trimmedSearch.length === 0;
 
   const archiveOnlyResults = useMemo(() => {
     if (trimmedSearch.length < 2) return [];
@@ -342,9 +378,10 @@ export function FrontPageClient({
     return archiveSearchResults.filter(
       (s) =>
         !currentIds.has(s.id) &&
-        (activeSection === 'front' || s.section === activeSection)
+        s.section !== 'environment' &&
+        (effectiveActiveSection === 'front' || s.section === effectiveActiveSection)
     );
-  }, [archiveSearchResults, filteredStories, trimmedSearch, activeSection]);
+  }, [archiveSearchResults, filteredStories, trimmedSearch, effectiveActiveSection]);
 
   const {
     leadStory,
@@ -359,16 +396,16 @@ export function FrontPageClient({
         leftColumn: [] as StorySummary[],
         centerSubStories: [] as StorySummary[],
         rightColumn: [] as StorySummary[],
-        sectionFolios: {} as Record<StoryCategory, StorySummary[]>,
+        sectionFolios: {} as Record<string, StorySummary[]>,
       };
     }
 
-    // Prefer a multi-source UK or World headline as the main front-page lead
+    // Prefer a multi-source UK, World, or highlighted interest lead on the front page
     const lead =
       filteredStories.find(
         (s) =>
-          s.sources.length >= 2 &&
-          (s.section === 'uk' || s.section === 'world')
+          (s.sources.length >= 2 || Boolean(s.matchedTopic)) &&
+          (s.section === 'uk' || s.section === 'world' || Boolean(s.matchedTopic))
       ) ?? filteredStories[0];
 
     const used = new Set<string>([lead.id]);
@@ -383,18 +420,12 @@ export function FrontPageClient({
     const right = remaining.slice(5, 10);
     right.forEach((s) => used.add(s.id));
 
-    const folios: Record<StoryCategory, StorySummary[]> = {
-      uk: [],
-      world: [],
-      business: [],
-      tech: [],
-      environment: [],
-    };
+    const folios: Record<string, StorySummary[]> = {};
 
-    for (const cat of SECTION_ORDER) {
-      const folioLimit = cat === 'uk' || cat === 'business' ? 8 : 5;
-      folios[cat] = filteredStories
-        .filter((s) => s.section === cat && !used.has(s.id))
+    for (const sec of activeSections) {
+      const folioLimit = sec.id === 'uk' || sec.id === 'business' ? 8 : 5;
+      folios[sec.id] = filteredStories
+        .filter((s) => s.section === sec.id && !used.has(s.id))
         .slice(0, folioLimit);
     }
 
@@ -405,32 +436,34 @@ export function FrontPageClient({
       rightColumn: right,
       sectionFolios: folios,
     };
-  }, [filteredStories, isDefaultFrontPage]);
+  }, [filteredStories, isDefaultFrontPage, activeSections]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
-      <Masthead
-        editionId={edition.id}
-        editionDate={edition.editionDate}
-        editionDay={edition.editionDay}
-        editionSlot={edition.editionSlot}
-        updatedAt={edition.updatedAt}
-        sourcesSucceeded={edition.sourcesSucceeded}
-        sourcesChecked={edition.sourcesChecked}
-        archive={archive}
-        isViewingArchive={isViewingArchive}
-        isLoadingEdition={isLoadingEdition}
-        onSelectEdition={handleSelectEdition}
-        onReturnToLatest={handleReturnToLatest}
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        isUpdating={isUpdating}
-        onUpdateNews={handleUpdateNews}
-        updateStats={updateStats}
-        updateError={updateError}
-      />
+    <InterestsProvider initialProfile={initialInterests}>
+      <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
+        <Masthead
+          editionId={edition.id}
+          editionDate={edition.editionDate}
+          editionDay={edition.editionDay}
+          editionSlot={edition.editionSlot}
+          updatedAt={edition.updatedAt}
+          sourcesSucceeded={edition.sourcesSucceeded}
+          sourcesChecked={edition.sourcesChecked}
+          sections={activeSections}
+          archive={archive}
+          isViewingArchive={isViewingArchive}
+          isLoadingEdition={isLoadingEdition}
+          onSelectEdition={handleSelectEdition}
+          onReturnToLatest={handleReturnToLatest}
+          activeSection={effectiveActiveSection}
+          onSelectSection={setActiveSection}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          isUpdating={isUpdating}
+          onUpdateNews={handleUpdateNews}
+          updateStats={updateStats}
+          updateError={updateError}
+        />
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 lg:px-8 pt-5">
         {isViewingArchive && (
@@ -530,26 +563,32 @@ export function FrontPageClient({
             </section>
 
             {/* Below the Fold: Sectioned Broadsheet Folios */}
-            {SECTION_ORDER.map((category) => {
-              const items = sectionFolios[category] ?? [];
+            {activeSections.map((section) => {
+              const items = sectionFolios[section.id] ?? [];
               if (items.length === 0) return null;
+              const label = getSectionLabel(section.id, section.label);
 
               return (
                 <section
-                  key={category}
-                  aria-label={SECTION_LABELS[category]}
+                  key={section.id}
+                  aria-label={label}
                   className="mt-8 pt-4 double-rule-top"
                 >
                   <div className="flex items-baseline justify-between border-b border-[#D4CCC0] pb-2 mb-4">
                     <h2 className="font-display text-2xl font-bold tracking-tight text-[#141413]">
-                      {SECTION_LABELS[category]}
+                      {label}
+                      {section.isCustom && (
+                        <span className="ml-2.5 align-middle border border-[#8B1E24]/30 bg-[#8B1E24]/8 px-1.5 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8B1E24]">
+                          Curated Interest
+                        </span>
+                      )}
                     </h2>
                     <button
                       type="button"
-                      onClick={() => setActiveSection(category)}
+                      onClick={() => setActiveSection(section.id)}
                       className="cursor-pointer font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
                     >
-                      View All {SECTION_LABELS[category]} →
+                      View All {label} →
                     </button>
                   </div>
 
@@ -560,12 +599,20 @@ export function FrontPageClient({
           </>
         ) : (
           /* Filtered or Section-Specific Broadsheet View */
-          <section aria-label={SECTION_LABELS[activeSection]}>
+          <section
+            aria-label={getSectionLabel(
+              effectiveActiveSection,
+              activeSectionMeta?.label
+            )}
+          >
             <div className="border-b-2 border-[#141413] pb-2 mb-5 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-display text-3xl font-bold text-[#141413]">
                 {searchQuery
                   ? `Search Results: "${searchQuery}"`
-                  : SECTION_LABELS[activeSection]}
+                  : getSectionLabel(
+                      effectiveActiveSection,
+                      activeSectionMeta?.label
+                    )}
               </h2>
               <span className="font-ui text-xs uppercase tracking-[0.12em] text-[#5C574F]">
                 {filteredStories.length}{' '}
@@ -713,5 +760,6 @@ export function FrontPageClient({
 
       <Footer />
     </div>
+    </InterestsProvider>
   );
 }

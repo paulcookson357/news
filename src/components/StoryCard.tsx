@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
-import { SECTION_LABELS } from '@/lib/sources';
+import { getSectionLabel } from '@/lib/sources';
 import type { StorySummary } from '@/lib/types';
+import { LikeStoryButton } from './LikeStoryButton';
 
 interface StoryCardProps {
   story: StorySummary;
@@ -98,7 +99,7 @@ export function StoryCard({
         <div>
           <div className="flex flex-wrap items-center gap-2 font-ui text-[11px] uppercase tracking-[0.14em]">
             <span className="font-bold text-[#8B1E24]">
-              Lead Dispatch · {SECTION_LABELS[story.section]}
+              Lead Dispatch · {getSectionLabel(story.section, story.sectionLabel)}
             </span>
             {multiSource && (
               <span className="border border-[#1D3557]/30 bg-[#1D3557]/8 px-1.5 py-0.5 text-[10px] font-semibold text-[#1D3557]">
@@ -107,15 +108,16 @@ export function StoryCard({
             )}
           </div>
 
-          <Link
-            href={`/story/${encodeURIComponent(story.id)}`}
-            onClick={handleClick}
-            className="mt-2.5 block"
-          >
-            <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold leading-[1.1] tracking-[-0.015em] text-[#141413] group-hover:text-[#8B1E24] transition-colors">
+          <h2 className="mt-2.5 font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold leading-[1.1] tracking-[-0.015em] text-[#141413]">
+            <Link
+              href={`/story/${encodeURIComponent(story.id)}`}
+              onClick={handleClick}
+              className="hover:text-[#8B1E24] transition-colors"
+            >
               {story.title}
-            </h2>
-          </Link>
+            </Link>
+            <LikeStoryButton story={story} size="md" />
+          </h2>
 
           {showImage && story.imageUrl && (
             <Link
@@ -166,20 +168,21 @@ export function StoryCard({
       <article className="group py-3 first:pt-0 last:pb-0">
         <div className="flex items-center justify-between gap-2 font-ui text-[10px] uppercase tracking-[0.12em] text-[#5C574F]">
           <span className="font-semibold text-[#8B1E24]">
-            {SECTION_LABELS[story.section]}
+            {getSectionLabel(story.section, story.sectionLabel)}
           </span>
           <span>{formatStoryTime(story.publishedAt)}</span>
         </div>
 
-        <Link
-          href={`/story/${encodeURIComponent(story.id)}`}
-          onClick={handleClick}
-          className="mt-1 block"
-        >
-          <h3 className="font-display text-base sm:text-[1.05rem] font-bold leading-snug text-[#141413] group-hover:text-[#8B1E24] transition-colors">
+        <h3 className="mt-1 font-display text-base sm:text-[1.05rem] font-bold leading-snug text-[#141413]">
+          <Link
+            href={`/story/${encodeURIComponent(story.id)}`}
+            onClick={handleClick}
+            className="hover:text-[#8B1E24] transition-colors"
+          >
             {story.title}
-          </h3>
-        </Link>
+          </Link>
+          <LikeStoryButton story={story} size="sm" />
+        </h3>
 
         <p className="mt-1.5 font-editorial text-sm leading-relaxed text-[#5C574F] line-clamp-2">
           {story.summary}
@@ -211,7 +214,7 @@ export function StoryCard({
 
         <div className="flex flex-wrap items-center justify-between gap-2 font-ui text-[10px] uppercase tracking-[0.12em]">
           <span className="font-semibold text-[#8B1E24]">
-            {SECTION_LABELS[story.section]}
+            {getSectionLabel(story.section, story.sectionLabel)}
           </span>
           {multiSource && (
             <span className="text-[#1D3557] font-semibold">
@@ -220,21 +223,22 @@ export function StoryCard({
           )}
         </div>
 
-        <Link
-          href={`/story/${encodeURIComponent(story.id)}`}
-          onClick={handleClick}
-          className="mt-1.5 block"
+        <h3
+          className={`mt-1.5 font-display font-bold leading-[1.2] text-[#141413] ${
+            variant === 'featured'
+              ? 'text-xl sm:text-[1.3rem]'
+              : 'text-lg sm:text-[1.125rem]'
+          }`}
         >
-          <h3
-            className={`font-display font-bold leading-[1.2] text-[#141413] group-hover:text-[#8B1E24] transition-colors ${
-              variant === 'featured'
-                ? 'text-xl sm:text-[1.3rem]'
-                : 'text-lg sm:text-[1.125rem]'
-            }`}
+          <Link
+            href={`/story/${encodeURIComponent(story.id)}`}
+            onClick={handleClick}
+            className="hover:text-[#8B1E24] transition-colors"
           >
             {story.title}
-          </h3>
-        </Link>
+          </Link>
+          <LikeStoryButton story={story} size="sm" />
+        </h3>
 
         {story.summary && (
           <p className="mt-2 font-editorial text-[15px] leading-[1.55] text-[#3B3832] line-clamp-3">

@@ -1,22 +1,50 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { computeEffectiveWeight, type ExtractedKeywordEntry } from './interests';
+import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from './sources';
 import type {
   DeepDiveArticle,
   DeepDiveSection,
   DeepDiveSourceDetail,
   Edition,
   EditionArchiveItem,
+  EditionSection,
   EditionSlot,
+  InterestKeyword,
+  InterestProfile,
+  InterestTopic,
+  MatchedTopic,
   RawArticle,
   StoryCategory,
   StorySource,
   StorySummary,
 } from './types';
 
+interface LocalLikedStoryRecord {
+  storyId: string;
+  title: string;
+  summary: string;
+  section: string;
+  topicSlug: string;
+  topicLabel: string;
+  keywords: string[];
+  searchQuery: string;
+  likedAt: string;
+}
+
+interface MeridianInterestCache {
+  profile: InterestProfile | null;
+  fetchedAt: number;
+  likedRecords: Record<string, LocalLikedStoryRecord>;
+  topicsBySlug: Record<string, Omit<InterestTopic, 'effectiveWeight'>>;
+  keywordsByTerm: Record<string, Omit<InterestKeyword, 'effectiveWeight'>>;
+}
+
 interface MeridianCacheStore {
   edition: Edition | null;
   rawArticles: RawArticle[];
   deepDives: Record<string, DeepDiveArticle>;
+  interests: MeridianInterestCache;
   hydratedFromDisk: boolean;
 }
 
@@ -25,6 +53,7 @@ declare global {
 }
 
 const EDITION_MEMORY_TTL_MS = 10 * 60 * 1000;
+const INTEREST_MEMORY_TTL_MS = 60 * 1000;
 
 function getCacheFilePath(): string {
   if (process.env.VERCEL) {
@@ -39,6 +68,13 @@ function getStore(): MeridianCacheStore {
       edition: null,
       rawArticles: [],
       deepDives: {},
+      interests: {
+        profile: null,
+        fetchedAt: 0,
+        likedRecords: {},
+        topicsBySlug: {},
+        keywordsByTerm: {},
+      },
       hydratedFromDisk: false,
     };
   }
@@ -58,6 +94,15 @@ function getStore(): MeridianCacheStore {
         }
         if (parsed.deepDives && typeof parsed.deepDives === 'object') {
           globalThis.__meridianCache.deepDives = parsed.deepDives;
+        }
+        if (parsed.interests && typeof parsed.interests === 'object') {
+          globalThis.__meridianCache.interests = {
+            profile: null,
+            fetchedAt: 0,
+            likedRecords: parsed.interests.likedRecords ?? {},
+            topicsBySlug: parsed.interests.topicsBySlug ?? {},
+            keywordsByTerm: parsed.interests.keywordsByTerm ?? {},
+          };
         }
       }
     } catch {
@@ -89,6 +134,11 @@ function persistStore(store: MeridianCacheStore): void {
       edition: store.edition,
       rawArticles: store.rawArticles.slice(0, 400),
       deepDives: pruneDeepDives(store.deepDives, 40),
+      interests: {
+        likedRecords: store.interests.likedRecords,
+        topicsBySlug: store.interests.topicsBySlug,
+        keywordsByTerm: store.interests.keywordsByTerm,
+      },
     };
     fs.writeFileSync(filePath, JSON.stringify(payload), 'utf-8');
   } catch {
@@ -134,6 +184,7 @@ interface SupabaseEditionRow {
   sources_succeeded: number;
   active_source_names: string[];
   story_ids: string[];
+  sections?: EditionSection[] | null;
 }
 
 function normalizeEditionSlot(raw: unknown): EditionSlot | null {
@@ -202,6 +253,7 @@ interface SupabaseStoryRow {
   sources: StorySource[];
   image_url?: string | null;
   image_source?: string | null;
+  matched_topic?: MatchedTopic | null;
 }
 
 interface SupabaseDeepDiveRow {
@@ -219,11 +271,24 @@ interface SupabaseDeepDiveRow {
 }
 
 function mapStoryRow(row: SupabaseStoryRow): StorySummary {
+  const matchedTopic =
+    row.matched_topic &&
+    typeof row.matched_topic === 'object' &&
+    typeof row.matched_topic.slug === 'string' &&
+    typeof row.matched_topic.label === 'string'
+      ? row.matched_topic
+      : undefined;
+
   return {
     id: row.id,
     title: row.title,
     summary: row.summary,
     section: row.section,
+    sectionLabel:
+      matchedTopic && matchedTopic.slug === row.section
+        ? matchedTopic.label
+        : getSectionLabel(row.section),
+    matchedTopic,
     publishedAt: row.published_at,
     primarySource: row.primary_source,
     score: row.score,
@@ -256,7 +321,14 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
   if (!editionId && store.edition && store.edition.stories.length > 0) {
     const ageMs = Date.now() - Date.parse(store.edition.updatedAt);
     if (!Number.isNaN(ageMs) && ageMs < EDITION_MEMORY_TTL_MS) {
-      return store.edition;
+      return {
+        ...store.edition,
+        stories: store.edition.stories.filter((s) => s.section !== 'environment'),
+        sections: (store.edition.sections && store.edition.sections.length > 0
+          ? store.edition.sections
+          : DEFAULT_EDITION_SECTIONS
+        ).filter((sec) => sec.id !== 'environment'),
+      };
     }
   }
 
@@ -268,10 +340,10 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
   if (cfg) {
     try {
       const editionQuery = editionId
-        ? `${cfg.url}/rest/v1/meridian_editions?select=id,updated_at,edition_date,edition_day,edition_slot,sources_checked,sources_succeeded,active_source_names,story_ids&id=eq.${encodeURIComponent(
+        ? `${cfg.url}/rest/v1/meridian_editions?select=id,updated_at,edition_date,edition_day,edition_slot,sources_checked,sources_succeeded,active_source_names,story_ids,sections&id=eq.${encodeURIComponent(
             editionId
           )}&limit=1`
-        : `${cfg.url}/rest/v1/meridian_editions?select=id,updated_at,edition_date,edition_day,edition_slot,sources_checked,sources_succeeded,active_source_names,story_ids&order=updated_at.desc&limit=1`;
+        : `${cfg.url}/rest/v1/meridian_editions?select=id,updated_at,edition_date,edition_day,edition_slot,sources_checked,sources_succeeded,active_source_names,story_ids,sections&order=updated_at.desc&limit=1`;
 
       const editionRes = await fetchWithRetry(editionQuery, {
         headers: buildSupabaseHeaders(cfg.key),
@@ -285,7 +357,7 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
             .map((id) => `"${id.replace(/"/g, '')}"`)
             .join(',');
           const storiesRes = await fetchWithRetry(
-            `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&id=in.(${encodeURIComponent(
+            `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&id=in.(${encodeURIComponent(
               idFilter
             )})`,
             {
@@ -296,9 +368,20 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
           if (storiesRes.ok) {
             const storyRows = (await storiesRes.json()) as SupabaseStoryRow[];
             const byId = new Map(storyRows.map((r) => [r.id, mapStoryRow(r)]));
-            const orderedStories = latest.story_ids
+            const rawOrderedStories = latest.story_ids
               .map((id) => byId.get(id))
               .filter((s): s is StorySummary => Boolean(s));
+            const orderedStories = editionId
+              ? rawOrderedStories
+              : rawOrderedStories.filter((s) => s.section !== 'environment');
+
+            const rawSections =
+              Array.isArray(latest.sections) && latest.sections.length > 0
+                ? latest.sections
+                : DEFAULT_EDITION_SECTIONS;
+            const sections = editionId
+              ? rawSections
+              : rawSections.filter((sec) => sec.id !== 'environment');
 
             if (orderedStories.length > 0) {
               const { editionDay, editionSlot } = deriveDayAndSlot(
@@ -313,6 +396,7 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
                 editionDay,
                 editionSlot,
                 stories: orderedStories,
+                sections,
                 sourcesChecked: latest.sources_checked,
                 sourcesSucceeded: latest.sources_succeeded,
                 activeSourceNames: latest.active_source_names ?? [],
@@ -454,6 +538,7 @@ export async function saveEdition(
             sourcesSucceeded: edition.sourcesSucceeded,
             activeSourceNames: edition.activeSourceNames,
             storyIds: edition.stories.map((s) => s.id),
+            sections: edition.sections ?? DEFAULT_EDITION_SECTIONS,
           },
           p_stories: edition.stories,
         }),
@@ -477,7 +562,7 @@ export async function loadStoryById(id: string): Promise<StorySummary | null> {
   if (cfg) {
     try {
       const res = await fetch(
-        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&id=eq.${encodeURIComponent(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&id=eq.${encodeURIComponent(
           id
         )}&limit=1`,
         {
@@ -511,7 +596,7 @@ export async function loadRelatedStories(
   if (cfg) {
     try {
       const res = await fetchWithRetry(
-        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&section=eq.${encodeURIComponent(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&section=eq.${encodeURIComponent(
           section
         )}&id=neq.${encodeURIComponent(
           excludeId
@@ -559,7 +644,7 @@ export async function searchArchiveStories(
         `primary_source.ilike.${pattern}`,
       ].join(',')})`;
       const res = await fetchWithRetry(
-        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source&or=${encodeURIComponent(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&section=neq.environment&or=${encodeURIComponent(
           orFilter
         )}&order=published_at.desc&limit=${limit}`,
         {
@@ -579,9 +664,10 @@ export async function searchArchiveStories(
   return (store.edition?.stories ?? [])
     .filter(
       (s) =>
-        s.title.toLowerCase().includes(lower) ||
-        s.summary.toLowerCase().includes(lower) ||
-        s.sources.some((src) => src.name.toLowerCase().includes(lower))
+        s.section !== 'environment' &&
+        (s.title.toLowerCase().includes(lower) ||
+          s.summary.toLowerCase().includes(lower) ||
+          s.sources.some((src) => src.name.toLowerCase().includes(lower)))
     )
     .slice(0, limit);
 }
@@ -649,4 +735,369 @@ export async function saveDeepDive(article: DeepDiveArticle): Promise<void> {
       console.error('Supabase saveDeepDive warning:', err);
     }
   }
+}
+
+interface SupabaseLikedStoryRow {
+  story_id: string;
+}
+
+interface SupabaseInterestTopicRow {
+  slug: string;
+  label: string;
+  search_queries: string[];
+  keywords: string[];
+  cumulative_score: number;
+  like_count: number;
+  last_liked_at: string;
+}
+
+interface SupabaseInterestKeywordRow {
+  keyword: string;
+  display_term: string;
+  is_proper_noun: boolean;
+  topic_slug: string;
+  cumulative_score: number;
+  hit_count: number;
+  last_liked_at: string;
+}
+
+function buildLocalInterestProfile(store: MeridianCacheStore): InterestProfile {
+  const nowMs = Date.now();
+  const likedStoryIds = Object.keys(store.interests.likedRecords);
+  const topics: InterestTopic[] = Object.values(store.interests.topicsBySlug)
+    .map((t) => ({
+      ...t,
+      effectiveWeight: computeEffectiveWeight(t.cumulativeScore, t.lastLikedAt, nowMs, 0.65),
+    }))
+    .sort((a, b) => b.effectiveWeight - a.effectiveWeight);
+
+  const keywords: InterestKeyword[] = Object.values(store.interests.keywordsByTerm)
+    .map((k) => ({
+      ...k,
+      effectiveWeight: computeEffectiveWeight(k.cumulativeScore, k.lastLikedAt, nowMs, 0.25),
+    }))
+    .sort((a, b) => b.effectiveWeight - a.effectiveWeight);
+
+  return { likedStoryIds, topics, keywords };
+}
+
+export async function loadInterestProfile(
+  forceFresh = false
+): Promise<InterestProfile> {
+  const store = getStore();
+  if (
+    !forceFresh &&
+    store.interests.profile &&
+    Date.now() - store.interests.fetchedAt < INTEREST_MEMORY_TTL_MS
+  ) {
+    return store.interests.profile;
+  }
+
+  const cfg = getSupabaseConfig();
+  if (cfg) {
+    try {
+      const headers = buildSupabaseHeaders(cfg.key);
+      const [likedRes, topicsRes, kwRes] = await Promise.all([
+        fetchWithRetry(
+          `${cfg.url}/rest/v1/meridian_liked_stories?select=story_id&order=liked_at.desc&limit=500`,
+          { headers }
+        ),
+        fetchWithRetry(
+          `${cfg.url}/rest/v1/meridian_interest_topics?select=slug,label,search_queries,keywords,cumulative_score,like_count,last_liked_at&order=last_liked_at.desc&limit=100`,
+          { headers }
+        ),
+        fetchWithRetry(
+          `${cfg.url}/rest/v1/meridian_interest_keywords?select=keyword,display_term,is_proper_noun,topic_slug,cumulative_score,hit_count,last_liked_at&order=last_liked_at.desc&limit=250`,
+          { headers }
+        ),
+      ]);
+
+      if (likedRes.ok && topicsRes.ok && kwRes.ok) {
+        const likedRows = (await likedRes.json()) as SupabaseLikedStoryRow[];
+        const topicRows = (await topicsRes.json()) as SupabaseInterestTopicRow[];
+        const kwRows = (await kwRes.json()) as SupabaseInterestKeywordRow[];
+        const nowMs = Date.now();
+
+        const topics: InterestTopic[] = topicRows
+          .map((r) => ({
+            slug: r.slug,
+            label: r.label,
+            searchQueries: Array.isArray(r.search_queries) ? r.search_queries : [],
+            keywords: Array.isArray(r.keywords) ? r.keywords : [],
+            cumulativeScore: Number(r.cumulative_score) || 1,
+            effectiveWeight: computeEffectiveWeight(
+              Number(r.cumulative_score) || 1,
+              r.last_liked_at,
+              nowMs,
+              0.65
+            ),
+            likeCount: Number(r.like_count) || 1,
+            lastLikedAt: r.last_liked_at,
+          }))
+          .sort((a, b) => b.effectiveWeight - a.effectiveWeight);
+
+        const keywords: InterestKeyword[] = kwRows
+          .map((r) => ({
+            keyword: r.keyword,
+            displayTerm: r.display_term,
+            isProperNoun: Boolean(r.is_proper_noun),
+            topicSlug: r.topic_slug,
+            cumulativeScore: Number(r.cumulative_score) || 1,
+            effectiveWeight: computeEffectiveWeight(
+              Number(r.cumulative_score) || 1,
+              r.last_liked_at,
+              nowMs,
+              0.25
+            ),
+            hitCount: Number(r.hit_count) || 1,
+            lastLikedAt: r.last_liked_at,
+          }))
+          .sort((a, b) => b.effectiveWeight - a.effectiveWeight);
+
+        const profile: InterestProfile = {
+          likedStoryIds: likedRows.map((r) => r.story_id),
+          topics,
+          keywords,
+        };
+        store.interests.profile = profile;
+        store.interests.fetchedAt = Date.now();
+        return profile;
+      }
+    } catch {
+      // Fall back to local cache if Supabase is temporarily unreachable
+    }
+  }
+
+  return buildLocalInterestProfile(store);
+}
+
+export interface RecordStoryLikeInput {
+  storyId: string;
+  title: string;
+  summary: string;
+  section: string;
+  topicSlug: string;
+  topicLabel: string;
+  searchQuery: string;
+  keywords: ExtractedKeywordEntry[];
+}
+
+export async function recordStoryLike(
+  input: RecordStoryLikeInput
+): Promise<InterestProfile> {
+  const store = getStore();
+  const nowIso = new Date().toISOString();
+  const alreadyLiked = Boolean(store.interests.likedRecords[input.storyId]);
+  const kwTerms = input.keywords.map((k) => k.keyword);
+
+  store.interests.likedRecords[input.storyId] = {
+    storyId: input.storyId,
+    title: input.title,
+    summary: input.summary,
+    section: input.section,
+    topicSlug: input.topicSlug,
+    topicLabel: input.topicLabel,
+    keywords: kwTerms,
+    searchQuery: input.searchQuery,
+    likedAt: nowIso,
+  };
+
+  if (!alreadyLiked) {
+    const prevTopic = store.interests.topicsBySlug[input.topicSlug];
+    if (prevTopic) {
+      const prevWeight = computeEffectiveWeight(
+        prevTopic.cumulativeScore,
+        prevTopic.lastLikedAt,
+        Date.now(),
+        0
+      );
+      store.interests.topicsBySlug[input.topicSlug] = {
+        slug: input.topicSlug,
+        label: input.topicLabel,
+        searchQueries: Array.from(
+          new Set([input.searchQuery, ...prevTopic.searchQueries].filter(Boolean))
+        ).slice(0, 6),
+        keywords: Array.from(new Set([...kwTerms, ...prevTopic.keywords])).slice(0, 20),
+        cumulativeScore: prevWeight + 1,
+        likeCount: prevTopic.likeCount + 1,
+        lastLikedAt: nowIso,
+      };
+    } else {
+      store.interests.topicsBySlug[input.topicSlug] = {
+        slug: input.topicSlug,
+        label: input.topicLabel,
+        searchQueries: input.searchQuery ? [input.searchQuery] : [],
+        keywords: kwTerms.slice(0, 20),
+        cumulativeScore: 1,
+        likeCount: 1,
+        lastLikedAt: nowIso,
+      };
+    }
+
+    for (const kw of input.keywords) {
+      const prevKw = store.interests.keywordsByTerm[kw.keyword];
+      if (prevKw) {
+        const decayed = computeEffectiveWeight(
+          prevKw.cumulativeScore,
+          prevKw.lastLikedAt,
+          Date.now(),
+          0
+        );
+        store.interests.keywordsByTerm[kw.keyword] = {
+          ...prevKw,
+          displayTerm: kw.displayTerm,
+          isProperNoun: prevKw.isProperNoun || kw.isProperNoun,
+          topicSlug: input.topicSlug,
+          cumulativeScore: decayed + 1,
+          hitCount: prevKw.hitCount + 1,
+          lastLikedAt: nowIso,
+        };
+      } else {
+        store.interests.keywordsByTerm[kw.keyword] = {
+          keyword: kw.keyword,
+          displayTerm: kw.displayTerm,
+          isProperNoun: kw.isProperNoun,
+          topicSlug: input.topicSlug,
+          cumulativeScore: 1,
+          hitCount: 1,
+          lastLikedAt: nowIso,
+        };
+      }
+    }
+  }
+
+  store.interests.profile = null;
+  store.interests.fetchedAt = 0;
+  persistStore(store);
+
+  const cfg = getSupabaseConfig();
+  if (cfg && cfg.writeSecret) {
+    const res = await fetchWithRetry(
+      `${cfg.url}/rest/v1/rpc/record_meridian_story_like`,
+      {
+        method: 'POST',
+        headers: buildSupabaseHeaders(cfg.key, true),
+        body: JSON.stringify({
+          p_secret: cfg.writeSecret,
+          p_like: {
+            storyId: input.storyId,
+            title: input.title,
+            summary: input.summary,
+            section: input.section,
+            topicSlug: input.topicSlug,
+            topicLabel: input.topicLabel,
+            keywords: kwTerms,
+            searchQuery: input.searchQuery,
+          },
+          p_keywords: input.keywords.map((kw) => ({
+            keyword: kw.keyword,
+            displayTerm: kw.displayTerm,
+            isProperNoun: kw.isProperNoun,
+            topicSlug: input.topicSlug,
+          })),
+        }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Supabase record_meridian_story_like returned HTTP ${res.status}`);
+    }
+  }
+
+  return loadInterestProfile(true);
+}
+
+export async function removeStoryLike(storyId: string): Promise<InterestProfile> {
+  const store = getStore();
+  const existing = store.interests.likedRecords[storyId];
+  if (existing) {
+    delete store.interests.likedRecords[storyId];
+    const remainingForTopic = Object.values(store.interests.likedRecords).filter(
+      (r) => r.topicSlug === existing.topicSlug
+    );
+    if (remainingForTopic.length === 0) {
+      delete store.interests.topicsBySlug[existing.topicSlug];
+    } else if (store.interests.topicsBySlug[existing.topicSlug]) {
+      store.interests.topicsBySlug[existing.topicSlug].likeCount =
+        remainingForTopic.length;
+      store.interests.topicsBySlug[existing.topicSlug].cumulativeScore = Math.max(
+        0.5,
+        store.interests.topicsBySlug[existing.topicSlug].cumulativeScore - 1
+      );
+    }
+    for (const kw of existing.keywords) {
+      const prev = store.interests.keywordsByTerm[kw];
+      if (!prev) continue;
+      if (prev.hitCount <= 1) {
+        delete store.interests.keywordsByTerm[kw];
+      } else {
+        prev.hitCount -= 1;
+        prev.cumulativeScore = Math.max(0.25, prev.cumulativeScore - 1);
+      }
+    }
+  }
+
+  store.interests.profile = null;
+  store.interests.fetchedAt = 0;
+  persistStore(store);
+
+  const cfg = getSupabaseConfig();
+  if (cfg && cfg.writeSecret) {
+    const res = await fetchWithRetry(
+      `${cfg.url}/rest/v1/rpc/remove_meridian_story_like`,
+      {
+        method: 'POST',
+        headers: buildSupabaseHeaders(cfg.key, true),
+        body: JSON.stringify({
+          p_secret: cfg.writeSecret,
+          p_story_id: storyId,
+        }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Supabase remove_meridian_story_like returned HTTP ${res.status}`);
+    }
+  }
+
+  return loadInterestProfile(true);
+}
+
+export async function deleteInterestTopic(
+  topicSlug: string
+): Promise<InterestProfile> {
+  const store = getStore();
+  delete store.interests.topicsBySlug[topicSlug];
+  for (const [id, rec] of Object.entries(store.interests.likedRecords)) {
+    if (rec.topicSlug === topicSlug) {
+      delete store.interests.likedRecords[id];
+    }
+  }
+  for (const [term, kw] of Object.entries(store.interests.keywordsByTerm)) {
+    if (kw.topicSlug === topicSlug) {
+      delete store.interests.keywordsByTerm[term];
+    }
+  }
+
+  store.interests.profile = null;
+  store.interests.fetchedAt = 0;
+  persistStore(store);
+
+  const cfg = getSupabaseConfig();
+  if (cfg && cfg.writeSecret) {
+    const res = await fetchWithRetry(
+      `${cfg.url}/rest/v1/rpc/delete_meridian_interest_topic`,
+      {
+        method: 'POST',
+        headers: buildSupabaseHeaders(cfg.key, true),
+        body: JSON.stringify({
+          p_secret: cfg.writeSecret,
+          p_topic_slug: topicSlug,
+        }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Supabase delete_meridian_interest_topic returned HTTP ${res.status}`);
+    }
+  }
+
+  return loadInterestProfile(true);
 }

@@ -1,19 +1,52 @@
-import type { SourceMeta, StoryCategory } from './types';
+import type { CoreCategory, EditionSection, SourceMeta, StoryCategory } from './types';
 
 export interface FeedConfig extends SourceMeta {
   section: StoryCategory;
   url: string;
   isGoogleProxy?: boolean;
+  isTopicSearch?: boolean;
+  isBingSearch?: boolean;
+  topicSlug?: string;
+  topicLabel?: string;
 }
 
-export const SECTION_LABELS: Record<StoryCategory | 'front', string> = {
+export const CORE_CATEGORIES: CoreCategory[] = [
+  'uk',
+  'world',
+  'business',
+  'tech',
+];
+
+export const SECTION_LABELS: Record<string, string> = {
   front: 'Front Page',
   uk: 'UK Affairs',
   world: 'World',
   business: 'Business & Economy',
   tech: 'Science & Tech',
-  environment: 'Environment',
 };
+
+export function getSectionLabel(section: string, customLabel?: string): string {
+  if (customLabel && customLabel.trim().length > 0) {
+    return customLabel.trim();
+  }
+  if (SECTION_LABELS[section]) {
+    return SECTION_LABELS[section];
+  }
+  if (section === 'environment') {
+    return 'Environment';
+  }
+  return section
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export const DEFAULT_EDITION_SECTIONS: EditionSection[] = CORE_CATEGORIES.map(
+  (id) => ({
+    id,
+    label: SECTION_LABELS[id],
+    isCustom: false,
+  })
+);
 
 export const REPUTABLE_DOMAINS: Record<string, SourceMeta> = {
   'bbc.co.uk': {
@@ -201,6 +234,24 @@ export const REPUTABLE_DOMAINS: Record<string, SourceMeta> = {
     domain: 'finance.yahoo.com',
     region: 'International',
     type: 'Markets & Wire Desk',
+  },
+  'skysports.com': {
+    name: 'Sky Sports',
+    domain: 'skysports.com',
+    region: 'United Kingdom',
+    type: 'Broadcast Sport Desk',
+  },
+  'espn.co.uk': {
+    name: 'ESPN',
+    domain: 'espn.co.uk',
+    region: 'UK / International',
+    type: 'Sports Desk',
+  },
+  'espn.com': {
+    name: 'ESPN',
+    domain: 'espn.com',
+    region: 'International',
+    type: 'Sports Desk',
   },
 };
 
@@ -430,24 +481,6 @@ export const RSS_FEEDS: FeedConfig[] = [
     section: 'tech',
     url: 'https://feeds.arstechnica.com/arstechnica/index',
   },
-
-  // Environment & Science
-  {
-    name: 'BBC News',
-    domain: 'bbc.co.uk',
-    region: 'United Kingdom',
-    type: 'Public Broadcaster',
-    section: 'environment',
-    url: 'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
-  },
-  {
-    name: 'The Guardian',
-    domain: 'theguardian.com',
-    region: 'United Kingdom',
-    type: 'Broadsheet Newspaper',
-    section: 'environment',
-    url: 'https://www.theguardian.com/uk/environment/rss',
-  },
 ];
 
 export function getReputableMeta(rawUrl: string): SourceMeta | null {
@@ -496,6 +529,7 @@ const EXCLUDED_URL_PATTERNS = [
   /\/promo-codes?\//i,
   /\/recommends?\//i,
   /\/sports?\/liveblog/i,
+  /\/environment\//i,
 ];
 
 const EXCLUDED_TITLE_PATTERNS = [

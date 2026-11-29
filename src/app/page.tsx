@@ -2,7 +2,11 @@ import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { FrontPageClient } from '@/components/FrontPageClient';
 import { fetchLatestEdition } from '@/lib/aggregator';
-import { listEditionArchive, loadEdition } from '@/lib/storage';
+import {
+  listEditionArchive,
+  loadEdition,
+  loadInterestProfile,
+} from '@/lib/storage';
 
 async function LiveFrontPage({
   searchParams,
@@ -13,9 +17,10 @@ async function LiveFrontPage({
   const resolvedParams = await searchParams;
   const requestedId = resolvedParams.edition?.trim() || undefined;
 
-  const [loaded, archive] = await Promise.all([
+  const [loaded, archive, initialInterests] = await Promise.all([
     loadEdition(requestedId),
     listEditionArchive(),
+    loadInterestProfile(),
   ]);
 
   let edition = loaded;
@@ -31,7 +36,11 @@ async function LiveFrontPage({
   }
 
   return (
-    <FrontPageClient initialEdition={edition} initialArchive={initialArchive} />
+    <FrontPageClient
+      initialEdition={edition}
+      initialArchive={initialArchive}
+      initialInterests={initialInterests}
+    />
   );
 }
 

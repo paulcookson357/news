@@ -11,10 +11,16 @@ import {
   Scale,
   SearchCheck,
 } from 'lucide-react';
-import { SECTION_LABELS } from '@/lib/sources';
-import type { DeepDiveArticle, StorySummary } from '@/lib/types';
+import { getSectionLabel } from '@/lib/sources';
+import type {
+  DeepDiveArticle,
+  InterestProfile,
+  StorySummary,
+} from '@/lib/types';
 import { DispatchLoadingDesk } from './DispatchLoadingDesk';
 import { Footer } from './Footer';
+import { InterestsProvider } from './InterestsContext';
+import { LikeStoryButton } from './LikeStoryButton';
 import { formatStoryTime, StoryCard } from './StoryCard';
 
 interface StoryDeepDiveClientProps {
@@ -22,6 +28,7 @@ interface StoryDeepDiveClientProps {
   initialStory: StorySummary | null;
   initialArticle: DeepDiveArticle | null;
   relatedStories?: StorySummary[];
+  initialInterests?: InterestProfile;
 }
 
 export function StoryDeepDiveClient({
@@ -29,6 +36,7 @@ export function StoryDeepDiveClient({
   initialStory,
   initialArticle,
   relatedStories = [],
+  initialInterests,
 }: StoryDeepDiveClientProps) {
   const [story, setStory] = useState<StorySummary | null>(initialStory);
   const [article, setArticle] = useState<DeepDiveArticle | null>(
@@ -173,6 +181,7 @@ export function StoryDeepDiveClient({
   const leadPhotoCredit = story?.imageSource || story?.primarySource;
 
   return (
+    <InterestsProvider initialProfile={initialInterests}>
     <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
       {/* Compact Masthead Bar */}
       <header className="border-b border-[#D4CCC0] bg-[#F7F4EE]">
@@ -213,7 +222,7 @@ export function StoryDeepDiveClient({
         <div className="border-b-[3px] border-double border-[#2C2925] pb-6">
           <div className="flex flex-wrap items-center gap-2.5 font-ui text-[11px] uppercase tracking-[0.14em]">
             <span className="font-bold text-[#8B1E24]">
-              {SECTION_LABELS[displaySection]} · Expanded Multi-Source Dispatch
+              {getSectionLabel(displaySection, story?.sectionLabel)} · Expanded Multi-Source Dispatch
             </span>
             {article && (
               <span className="border border-[#1D3557]/30 bg-[#1D3557]/8 px-2 py-0.5 text-[10px] font-semibold text-[#1D3557]">
@@ -225,7 +234,18 @@ export function StoryDeepDiveClient({
           </div>
 
           <h1 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold leading-[1.12] tracking-[-0.015em] text-[#141413]">
-            {displayTitle}
+            <span>{displayTitle}</span>
+            <LikeStoryButton
+              story={
+                story ?? {
+                  id: storyId,
+                  title: displayTitle,
+                  summary: article?.standfirst ?? '',
+                  section: displaySection,
+                }
+              }
+              size="md"
+            />
           </h1>
 
           {(article?.standfirst || story?.summary) && (
@@ -449,7 +469,7 @@ export function StoryDeepDiveClient({
                     href="/"
                     className="font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
                   >
-                    More in {SECTION_LABELS[displaySection]} →
+                    More in {getSectionLabel(displaySection, story?.sectionLabel)} →
                   </Link>
                 </div>
 
@@ -477,5 +497,6 @@ export function StoryDeepDiveClient({
 
       <Footer />
     </div>
+    </InterestsProvider>
   );
 }
