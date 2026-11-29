@@ -4,13 +4,14 @@ import {
   extractBingTargetUrl,
   getReputableMeta,
   isFactualNewsUrl,
+  isLiveBlogUrl,
 } from './sources';
 import { loadDeepDive, saveDeepDive } from './storage';
 import { synthesizeBroadsheetReport, type SourceMaterial } from './synthesizer';
 import {
   buildSearchQueries,
   cleanHeadline,
-  cleanPromoText,
+  cleanRssDescription,
   computeSimilarity,
   extractKeywords,
 } from './text-utils';
@@ -71,7 +72,10 @@ async function searchRssEndpoint(
       title: cleanHeadline(entry.title),
       url: isBing ? extractBingTargetUrl(entry.link) : entry.link,
       publishedAt: entry.publishedAt,
-      snippet: cleanPromoText(entry.description),
+      snippet: cleanRssDescription(
+        entry.description,
+        isLiveBlogUrl(entry.link, entry.title)
+      ),
     }));
   } catch {
     return [];

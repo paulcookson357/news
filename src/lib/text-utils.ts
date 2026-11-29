@@ -47,52 +47,110 @@ export function cleanHeadline(title: string): string {
     )
     .replace(/\s+-\s+(BBC News|BBC|The Guardian|Sky News|Associated Press|AP News|Reuters|NPR|PBS NewsHour|Al Jazeera|Deutsche Welle|DW|France 24|ABC News|Ars Technica|CNBC|FXStreet|Investing\.com)$/i, '')
     .replace(/\s+\|\s+(BBC News|The Guardian|Sky News|AP News|Al Jazeera|DW|CNBC)$/i, '')
-    .replace(/\s+(?:–|—|-)\s*(?:business|uk politics|politics|markets|global|world|middle east|ukraine|us politics)\s+live$/i, '')
+    .replace(/\s+(?:–|—|-)\s*(?:[a-z]+\s+){0,2}live$/i, '')
+    .replace(/\s+(?:–|—|-)\s*as it happened$/i, '')
     .replace(/\s*(?::|–|—|-)\s*live\s+updates?$/i, '')
     .trim();
 }
 
-export function cleanPromoText(text: string): string {
-  const clean = decodeAndStripHtml(text);
-  return clean
+function stripInlinePromoPhrases(text: string, isLiveBlog = false): string {
+  let out = text
+    .replace(/\u00a0/g, ' ')
     .replace(/Continue reading\.\.\.?/gi, '')
     .replace(/Read more\.\.\.?/gi, '')
     .replace(/Sign up (for|to)[^.!?]*[.!?]?/gi, '')
     .replace(/Subscribe (for|to)[^.!?]*[.!?]?/gi, '')
     .replace(/Follow us on[^.!?]*[.!?]?/gi, '')
     .replace(/Get the latest[^.!?]*[.!?]?/gi, '')
-    .replace(/Full report:\s*[^.!?]*[.!?]?/gi, '')
+    .replace(/Full report:\s*[^.!?]*[.!?]?/gi, '');
+
+  if (isLiveBlog) {
+    out = out
+      .replace(
+        /^(?:Business|UK politics|Politics|Markets|World|Europe|Middle East|US politics)\s+live\s*(?:[–—:-]\s*latest updates?)?\.?\s*/i,
+        ''
+      )
+      .replace(/^Rolling coverage of[^.!?]*[.!?]?\s*/gi, '')
+      .replace(/^Follow live updates[^.!?]*[.!?]?\s*/gi, '')
+      .replace(/\b(?:Business|UK politics)\s+live\s*[–—-]\s*latest updates\b\.?\s*/gi, '')
+      .replace(/(?:I['’]ll wrap up the blog|That['’]s all from|Thanks for following)[^.!?]*[.!?:]?/gi, '');
+  }
+
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function ensureSentenceEnding(segment: string): string {
+  const fixed = segment
+    .replace(/([a-z]{3,})([.!?])([A-Z][a-z])/g, '$1$2 $3')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!fixed) return '';
+  if (/[.!?…:;—–-]["”'’)\]]*$/.test(fixed)) {
+    return fixed;
+  }
+  return `${fixed}.`;
+}
+
+export function cleanPromoText(text: string): string {
+  if (!text) return '';
+  if (/<\/?(?:p|div|br|li|blockquote|h[1-6]|section|article|tr)\b/i.test(text)) {
+    return cleanRssDescription(text, false);
+  }
+  const clean = decodeAndStripHtml(text);
+  const stripped = stripInlinePromoPhrases(clean, false);
+  return stripped
+    .replace(/([a-z]{3,})([.!?])([A-Z][a-z])/g, '$1$2 $3')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 export function cleanRssDescription(rawHtml: string, isLiveBlog = false): string {
   if (!rawHtml) return '';
-  let text = '';
-  try {
-    const $ = cheerio.load(rawHtml);
-    $('ul, ol, aside, figure, figcaption, script, style, table').remove();
-    text = $.root().text();
-  } catch {
-    text = rawHtml;
+
+  let html = rawHtml;
+  if (!/<[a-z]/i.test(html) && /&lt;[a-z]/i.test(html)) {
+    try {
+      html = cheerio.load(`<div>${html}</div>`)('div').text();
+    } catch {
+      // Keep original if entity decode fails
+    }
   }
 
-  let clean = cleanPromoText(text);
-  if (isLiveBlog) {
-    clean = clean
-      .replace(/^(?:Business|UK politics|Politics|Markets|World)\s+live\s*(?:[–—:-]\s*latest updates?)?\.?\s*/i, '')
-      .replace(/^Rolling coverage of[^.!?]*[.!?]?\s*/gi, '')
-      .replace(/^Follow live updates[^.!?]*[.!?]?\s*/gi, '')
-      .replace(/\b(?:Business|UK politics)\s+live\s*[–—-]\s*latest updates\b\.?\s*/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+  let rawText = '';
+  try {
+    const $ = cheerio.load(html);
+    $('ul, ol, aside, figure, figcaption, script, style, table').remove();
+    $('a').each((_, el) => {
+      const linkText = $(el).text().trim();
+      if (/^(?:continue reading|read more)\b/i.test(linkText)) {
+        $(el).remove();
+      }
+    });
+    $('br').replaceWith('\n');
+    $('p, div, li, blockquote, h1, h2, h3, h4, h5, h6, section, article, tr').each(
+      (_, el) => {
+        $(el).prepend('\n').append('\n');
+      }
+    );
+    rawText = $.root().text();
+    if (/&[a-zA-Z0-9#]+;/.test(rawText)) {
+      rawText = cheerio.load(`<div>${rawText}</div>`)('div').text();
+    }
+  } catch {
+    rawText = decodeAndStripHtml(html);
   }
-  return clean;
+
+  const blocks = rawText
+    .split(/\n+/)
+    .map((block) => ensureSentenceEnding(stripInlinePromoPhrases(block, isLiveBlog)))
+    .filter(Boolean);
+
+  return blocks.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 function splitIntoSentences(text: string): string[] {
-  // Split on sentence-ending punctuation followed by whitespace + uppercase/quote,
-  // avoiding decimal numbers like 4.2% or abbreviations like Mr. / U.S.
+  // Split on sentence-ending punctuation followed optionally by closing quotes/brackets + whitespace,
+  // avoiding decimal numbers like 4.2% or abbreviations/initials like Mr. / U.S.
   const sentences: string[] = [];
   let start = 0;
   for (let i = 0; i < text.length; i++) {
@@ -104,19 +162,30 @@ function splitIntoSentences(text: string): string[] {
       continue;
     }
 
-    // Skip common abbreviations
+    // Skip single-letter initials and common abbreviations
     if (ch === '.') {
-      const prefix = text.slice(Math.max(0, i - 5), i + 1);
-      if (/\b(?:Mr|Mrs|Ms|Dr|St|Prof|No|U\.S|U\.K)\.$/i.test(prefix)) {
+      const prefix = text.slice(Math.max(0, i - 6), i + 1);
+      if (
+        /\b(?:Mr|Mrs|Ms|Dr|St|Prof|No|vs|etc|Jr|Sr|Inc|Ltd|Co|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|U\.S|U\.K)\.$/i.test(
+          prefix
+        ) ||
+        /\b[A-Z]\.$/.test(prefix)
+      ) {
         continue;
       }
     }
 
-    const next = text[i + 1] ?? '';
+    let endIdx = i + 1;
+    while (endIdx < text.length && /["”'’)\]]/.test(text[endIdx])) {
+      endIdx++;
+    }
+
+    const next = text[endIdx] ?? '';
     if (next === '' || /\s/.test(next)) {
-      const chunk = text.slice(start, i + 1).trim();
+      const chunk = text.slice(start, endIdx).trim();
       if (chunk) sentences.push(chunk);
-      start = i + 1;
+      start = endIdx;
+      i = endIdx - 1;
     }
   }
   const tail = text.slice(start).trim();
@@ -132,7 +201,9 @@ export function summarizeToConcise(rawText: string, maxChars = 250): string {
   let result = '';
 
   for (const sentence of sentences) {
-    const candidate = result ? `${result} ${sentence.trim()}` : sentence.trim();
+    const trimmed = ensureSentenceEnding(sentence);
+    if (!trimmed) continue;
+    const candidate = result ? `${result} ${trimmed}` : trimmed;
     if (candidate.length <= maxChars) {
       result = candidate;
       // Two crisp sentences are ideal for front-page summaries
@@ -148,7 +219,7 @@ export function summarizeToConcise(rawText: string, maxChars = 250): string {
     result = `${lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced}…`;
   }
 
-  return result;
+  return ensureSentenceEnding(result);
 }
 
 export function extractKeywords(text: string): {

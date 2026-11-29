@@ -569,6 +569,8 @@ export function isLiveBlogUrl(rawUrl: string, title = ''): boolean {
   if (
     title &&
     (/\b(?:business live|uk politics live|politics live|markets live|live updates)\b/i.test(title) ||
+      /(?:–|—|-)\s*(?:[a-z]+\s+){0,2}live$/i.test(title.trim()) ||
+      /(?:–|—|-)\s*as it happened$/i.test(title.trim()) ||
       /(?:–|—|-|:)\s*live(?:\s+updates)?$/i.test(title.trim()))
   ) {
     return true;
