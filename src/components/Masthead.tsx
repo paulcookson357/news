@@ -409,10 +409,10 @@ export function Masthead({
         </div>
 
         {/* Navigation Strip & Inline Filter */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 py-2.5 border-b border-[#141413]">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 lg:gap-3 py-2.5 border-b border-[#141413]">
           <nav
             aria-label="Newspaper sections"
-            className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-1 md:pb-0"
+            className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto min-w-0 lg:flex-1 pb-1 lg:pb-0"
           >
             <button
               type="button"
@@ -455,8 +455,8 @@ export function Masthead({
             })}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <div ref={topicsRef} className="relative">
+          <div className="flex items-center gap-2 w-full lg:w-auto lg:shrink-0 min-w-0">
+            <div ref={topicsRef} className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setTopicsOpen((prev) => !prev)}
@@ -492,7 +492,7 @@ export function Masthead({
                 <div
                   role="dialog"
                   aria-label="Your Curated Interests"
-                  className="absolute right-0 top-full mt-2 z-50 w-[min(92vw,360px)] border border-[#141413] bg-[#F7F4EE] p-4 shadow-[0_8px_24px_rgba(20,20,19,0.14)]"
+                  className="absolute left-0 lg:left-auto lg:right-0 top-full mt-2 z-50 w-[min(92vw,360px)] border border-[#141413] bg-[#F7F4EE] p-4 shadow-[0_8px_24px_rgba(20,20,19,0.14)]"
                 >
                   <div className="flex items-center justify-between border-b border-[#D4CCC0] pb-2">
                     <span className="inline-flex items-center gap-1.5 font-ui text-[10px] font-bold uppercase tracking-[0.14em] text-[#141413]">
@@ -575,7 +575,7 @@ export function Masthead({
               )}
             </div>
 
-            <div className="relative w-full md:w-56 shrink-0">
+            <div className="relative flex-1 min-w-0 lg:flex-none lg:w-56">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C574F]" />
               <input
                 id="headline-filter"
