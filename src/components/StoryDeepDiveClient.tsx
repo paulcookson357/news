@@ -85,7 +85,7 @@ export function StoryDeepDiveClient({
         setArticle(data.article);
         try {
           window.localStorage.setItem(
-            `meridian_deepdive_v4_${storyId}`,
+            `meridian_deepdive_v5_${storyId}`,
             JSON.stringify(data.article)
           );
         } catch {
@@ -108,7 +108,7 @@ export function StoryDeepDiveClient({
     if (!initialArticle) return;
     try {
       window.localStorage.setItem(
-        `meridian_deepdive_v4_${storyId}`,
+        `meridian_deepdive_v5_${storyId}`,
         JSON.stringify(initialArticle)
       );
     } catch {
@@ -137,7 +137,7 @@ export function StoryDeepDiveClient({
         }
 
         const storedDive = window.localStorage.getItem(
-          `meridian_deepdive_v4_${storyId}`
+          `meridian_deepdive_v5_${storyId}`
         );
         if (storedDive) {
           const cachedDive = JSON.parse(storedDive) as DeepDiveArticle;
@@ -347,29 +347,61 @@ export function StoryDeepDiveClient({
                 )}
 
                 <div className="space-y-8">
-                  {article.sections.map((section, secIdx) => (
-                    <section key={section.heading}>
-                      {secIdx > 0 && (
-                        <h2 className="font-display text-2xl font-bold text-[#141413] border-b border-[#D4CCC0] pb-1.5 mb-4">
-                          {section.heading}
-                        </h2>
-                      )}
-                      <div className="space-y-4">
-                        {section.paragraphs.map((paragraph, pIdx) => (
-                          <p
-                            key={pIdx}
-                            className={`font-editorial text-[1.1rem] leading-[1.75] text-[#1E1D1B] ${
-                              secIdx === 0 && pIdx === 0
-                                ? 'broadsheet-dropcap'
-                                : ''
-                            }`}
-                          >
-                            {paragraph}
+                  {article.sections.map((section, secIdx) => {
+                    const isOpinion =
+                      section.heading.trim().toLowerCase() === 'meridian opinion';
+
+                    if (isOpinion) {
+                      return (
+                        <section
+                          key={section.heading}
+                          aria-label="Meridian Opinion"
+                          className="mt-8 border-t-2 border-[#141413] border-l-[3px] border-l-[#8B1E24] bg-[#EFEAE0]/60 px-5 sm:px-6 py-5"
+                        >
+                          <p className="font-ui text-[10px] font-bold uppercase tracking-[0.16em] text-[#8B1E24]">
+                            Editorial Commentary · Gemini AI Analysis
                           </p>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
+                          <h2 className="mt-1 font-display text-2xl font-bold text-[#141413] border-b border-[#D4CCC0] pb-2 mb-4">
+                            Meridian Opinion
+                          </h2>
+                          <div className="space-y-4">
+                            {section.paragraphs.map((paragraph, pIdx) => (
+                              <p
+                                key={pIdx}
+                                className="font-editorial text-[1.06rem] leading-[1.75] text-[#23211E]"
+                              >
+                                {paragraph}
+                              </p>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    }
+
+                    return (
+                      <section key={section.heading}>
+                        {secIdx > 0 && (
+                          <h2 className="font-display text-2xl font-bold text-[#141413] border-b border-[#D4CCC0] pb-1.5 mb-4">
+                            {section.heading}
+                          </h2>
+                        )}
+                        <div className="space-y-4">
+                          {section.paragraphs.map((paragraph, pIdx) => (
+                            <p
+                              key={pIdx}
+                              className={`font-editorial text-[1.1rem] leading-[1.75] text-[#1E1D1B] ${
+                                secIdx === 0 && pIdx === 0
+                                  ? 'broadsheet-dropcap'
+                                  : ''
+                              }`}
+                            >
+                              {paragraph}
+                            </p>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
               </div>
 

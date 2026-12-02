@@ -321,12 +321,12 @@ Transform the verified source reporting below into a polished, cohesive, authori
 
 EDITORIAL STANDARDS:
 1. Write crisp, engaging, standard broadsheet journalism in fluent narrative prose (natural British English spelling where appropriate). Open with a sharp inverted-pyramid lead paragraph that establishes the core news clearly and draws the reader in.
-2. Pace the story cleanly into clear narrative paragraphs with smooth transitions between facts, context, and consequences. Aim for 450–750 words total when rich source reporting is available, or proportionally tighter if the supplied source material is brief.
+2. Pace the news report sections (Lead Story, Key Developments, Background & Context) cleanly into clear narrative paragraphs with smooth transitions between facts, context, and consequences. Aim for 450–700 words across the news report when rich source reporting is available, or proportionally tighter if the supplied source material is brief.
 3. NEVER invent facts, figures, dates, reactions, or quotes that do not appear in the provided source material.
 4. NEVER attribute statements or facts to news outlets inside the headline, standfirst, key facts, or article paragraphs (never write "according to BBC News", "The Guardian reported", "CNBC noted", etc.). Sources are credited separately below the article.
 5. Do NOT write a stacked list of quotes. Weave official statements and figures naturally into third-person reporting, using at most one or two brief direct quotes only where they carry genuine weight.
 6. Reconcile timestamps carefully so earlier figures or developing details do not contradict the latest verified reporting.
-7. Maintain an impartial, understated, non-sensationalist broadsheet tone—avoid dramatic cliches like "In a stunning turn of events" or "It remains to be seen".
+7. Keep the news sections and keyFacts strictly impartial and factual. Then, as the 4th and final section in "sections", add a dedicated leader-column commentary titled exactly "Meridian Opinion": write 2 concise, thoughtful paragraphs (roughly 120–200 words total) in the measured editorial voice of a broadsheet leader column, weighing the strategic significance, competing pressures, trade-offs, and likely real-world consequences of the facts above—without inventing facts, naming news outlets, or using partisan slogans.
 8. Return ONLY valid JSON matching this exact schema:
 {
   "standfirst": "A crisp 1-2 sentence broadsheet deck summarizing the core story and why it matters.",
@@ -334,7 +334,8 @@ EDITORIAL STANDARDS:
   "sections": [
     { "heading": "Lead Story", "paragraphs": ["3-4 polished opening narrative paragraphs"] },
     { "heading": "Key Developments", "paragraphs": ["2-3 fluid narrative paragraphs covering details, figures, and reactions"] },
-    { "heading": "Background & Context", "paragraphs": ["1-2 paragraphs of essential context and wider significance"] }
+    { "heading": "Background & Context", "paragraphs": ["1-2 paragraphs of essential context and wider significance"] },
+    { "heading": "Meridian Opinion", "paragraphs": ["2 concise paragraphs of measured broadsheet editorial commentary weighing the stakes and implications"] }
   ],
   "editorialNote": "One brief neutral sentence noting this report was compiled from the independent sources referenced below."
 }
@@ -359,7 +360,7 @@ ${sourceDossiers}`;
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.25,
-              maxOutputTokens: 2800,
+              maxOutputTokens: 3400,
               responseMimeType: 'application/json',
             },
           }),
@@ -406,7 +407,7 @@ ${sourceDossiers}`;
         continue;
       }
 
-      const validSections = parsed.sections
+      const normalizedSections = parsed.sections
         .filter(
           (sec) =>
             sec &&
@@ -414,14 +415,30 @@ ${sourceDossiers}`;
             Array.isArray(sec.paragraphs) &&
             sec.paragraphs.length > 0
         )
-        .map((sec) => ({
-          heading: sec.heading.trim(),
-          paragraphs: sec.paragraphs
-            .filter((p): p is string => typeof p === 'string')
-            .map((p) => stripOutletSelfReferences(p))
-            .filter((p) => p.length > 0),
-        }))
+        .map((sec) => {
+          const trimmedHeading = sec.heading.trim();
+          const normalizedHeading = /^(?:the\s+)?meridian\s+opinion$/i.test(
+            trimmedHeading
+          )
+            ? 'Meridian Opinion'
+            : trimmedHeading;
+          return {
+            heading: normalizedHeading,
+            paragraphs: sec.paragraphs
+              .filter((p): p is string => typeof p === 'string')
+              .map((p) => stripOutletSelfReferences(p))
+              .filter((p) => p.length > 0),
+          };
+        })
         .filter((sec) => sec.paragraphs.length > 0);
+
+      const newsSections = normalizedSections.filter(
+        (sec) => sec.heading !== 'Meridian Opinion'
+      );
+      const opinionSections = normalizedSections.filter(
+        (sec) => sec.heading === 'Meridian Opinion'
+      );
+      const validSections = [...newsSections, ...opinionSections];
 
       if (validSections.length === 0) continue;
 
