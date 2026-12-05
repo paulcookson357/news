@@ -672,6 +672,51 @@ export async function searchArchiveStories(
     .slice(0, limit);
 }
 
+export async function loadLatestDispatches(
+  limit = 100
+): Promise<StorySummary[]> {
+  const [currentEdition] = await Promise.all([loadEdition()]);
+  const cfg = getSupabaseConfig();
+  let dbStories: StorySummary[] = [];
+
+  if (cfg) {
+    try {
+      const res = await fetchWithRetry(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&section=neq.environment&order=published_at.desc&limit=${limit}`,
+        {
+          headers: buildSupabaseHeaders(cfg.key),
+        }
+      );
+      if (res.ok) {
+        const rows = (await res.json()) as SupabaseStoryRow[];
+        dbStories = rows.map(mapStoryRow);
+      }
+    } catch {
+      // Fall back to current edition stories if Supabase is temporarily unreachable
+    }
+  }
+
+  const seenIds = new Set<string>();
+  const seenTitles = new Set<string>();
+  const combined: StorySummary[] = [];
+
+  for (const story of [...(currentEdition?.stories ?? []), ...dbStories]) {
+    if (story.section === 'environment') continue;
+    const normTitle = story.title.trim().toLowerCase();
+    if (seenIds.has(story.id) || seenTitles.has(normTitle)) continue;
+    seenIds.add(story.id);
+    seenTitles.add(normTitle);
+    combined.push(story);
+  }
+
+  return combined
+    .sort(
+      (a, b) =>
+        (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
+    )
+    .slice(0, limit);
+}
+
 export async function loadDeepDive(
   id: string
 ): Promise<DeepDiveArticle | null> {

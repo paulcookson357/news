@@ -32,3 +32,6 @@ This protocol defines the repeatable end-to-end verification steps for **The Mer
    - Confirm each article title on the Front Page and on `/story/[id]` displays an inline thumbs-up icon beside the headline.
    - Click thumbs-up and confirm immediate crimson highlight (`#8B1E24`), `POST /api/news/interests` persistence to Supabase (`meridian_liked_stories`, `meridian_interest_topics`, `meridian_interest_keywords`), and listing in the header `Topics` popover.
    - Confirm recent topics outrank older topics via 45-day half-life decay and promote active custom categories into the header navigation on edition refresh.
+8. Verify **Article Timestamps & `/dispatches` Page**:
+   - Confirm every rendered story card on the Front Page displays its date and GMT time in `<time>` tags.
+   - Confirm the `Latest Dispatches` section links cleanly to `/dispatches`, headlines are ordered strictly latest-first (`publishedAt` descending), and `/dispatches` renders with zero horizontal overflow on mobile (`390x844`), tablet (`768x1024`), and desktop (`1440x900`).

@@ -61,6 +61,7 @@ export function formatStoryTime(iso: string): string {
     new Intl.DateTimeFormat('en-GB', {
       day: 'numeric',
       month: 'short',
+      year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
       timeZone: 'UTC',
@@ -147,7 +148,9 @@ export function StoryCard({
               {sourceNames.join(' · ')}
             </span>
             <span className="mx-1.5 text-[#D4CCC0]">|</span>
-            <span>{formatStoryTime(story.publishedAt)}</span>
+            <time dateTime={story.publishedAt}>
+              {formatStoryTime(story.publishedAt)}
+            </time>
           </div>
 
           <Link
@@ -170,7 +173,9 @@ export function StoryCard({
           <span className="font-semibold text-[#8B1E24]">
             {getSectionLabel(story.section, story.sectionLabel)}
           </span>
-          <span>{formatStoryTime(story.publishedAt)}</span>
+          <time dateTime={story.publishedAt}>
+            {formatStoryTime(story.publishedAt)}
+          </time>
         </div>
 
         <h3 className="mt-1 font-display text-base sm:text-[1.05rem] font-bold leading-snug text-[#141413]">
@@ -212,15 +217,23 @@ export function StoryCard({
           </Link>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 font-ui text-[10px] uppercase tracking-[0.12em]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-ui text-[10px] uppercase tracking-[0.12em]">
           <span className="font-semibold text-[#8B1E24]">
             {getSectionLabel(story.section, story.sectionLabel)}
           </span>
-          {multiSource && (
-            <span className="text-[#1D3557] font-semibold">
-              {story.sources.length} Sources
-            </span>
-          )}
+          <div className="flex items-center gap-1.5 text-[#5C574F]">
+            {multiSource && (
+              <>
+                <span className="text-[#1D3557] font-semibold">
+                  {story.sources.length} Sources
+                </span>
+                <span className="text-[#D4CCC0]">·</span>
+              </>
+            )}
+            <time dateTime={story.publishedAt}>
+              {formatStoryTime(story.publishedAt)}
+            </time>
+          </div>
         </div>
 
         <h3

@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from '@/lib/sources';
 import type {
@@ -417,7 +419,12 @@ export function FrontPageClient({
     const centerSub = remaining.slice(3, 5);
     centerSub.forEach((s) => used.add(s.id));
 
-    const right = remaining.slice(5, 10);
+    const right = [...remaining.slice(5)]
+      .sort(
+        (a, b) =>
+          (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
+      )
+      .slice(0, 5);
     right.forEach((s) => used.add(s.id));
 
     const folios: Record<string, StorySummary[]> = {};
@@ -543,11 +550,19 @@ export function FrontPageClient({
                 <div className="lg:col-span-3 lg:pl-6 order-3 pt-5 lg:pt-0 border-t lg:border-t-0 border-[#D4CCC0]">
                   <div className="border-b-2 border-[#141413] pb-1.5 mb-3 flex items-center justify-between">
                     <h2 className="font-ui text-[11px] font-bold uppercase tracking-[0.14em] text-[#141413]">
-                      Latest Dispatches
+                      <Link
+                        href="/dispatches"
+                        className="hover:text-[#8B1E24] transition-colors"
+                      >
+                        Latest Dispatches
+                      </Link>
                     </h2>
-                    <span className="font-ui text-[10px] uppercase tracking-[0.1em] text-[#8B1E24] font-semibold">
-                      Wire
-                    </span>
+                    <Link
+                      href="/dispatches"
+                      className="font-ui text-[10px] uppercase tracking-[0.1em] text-[#8B1E24] font-semibold hover:underline"
+                    >
+                      All Wire →
+                    </Link>
                   </div>
                   <div className="divide-y divide-[#D4CCC0]">
                     {rightColumn.map((story) => (
@@ -557,6 +572,15 @@ export function FrontPageClient({
                         variant="brief"
                       />
                     ))}
+                  </div>
+                  <div className="mt-3 pt-2.5 border-t border-[#141413]">
+                    <Link
+                      href="/dispatches"
+                      className="inline-flex items-center gap-1.5 font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
+                    >
+                      <span>View All Latest Dispatches</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
                   </div>
                 </div>
               </div>
