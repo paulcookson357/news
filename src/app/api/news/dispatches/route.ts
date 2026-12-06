@@ -5,7 +5,7 @@ export async function GET() {
   await connection();
   try {
     const [stories, edition] = await Promise.all([
-      loadLatestDispatches(100),
+      loadLatestDispatches(200),
       loadEdition(),
     ]);
     return NextResponse.json({

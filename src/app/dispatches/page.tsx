@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 async function LatestDispatchesLoader() {
   await connection();
   const [loadedStories, edition, initialInterests] = await Promise.all([
-    loadLatestDispatches(100),
+    loadLatestDispatches(200),
     loadEdition(),
     loadInterestProfile(),
   ]);
@@ -30,7 +30,7 @@ async function LatestDispatchesLoader() {
   if (stories.length === 0) {
     const result = await fetchLatestEdition();
     activeEdition = result.edition;
-    stories = await loadLatestDispatches(100);
+    stories = await loadLatestDispatches(200);
   }
 
   return (

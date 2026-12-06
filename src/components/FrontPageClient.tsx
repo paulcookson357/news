@@ -402,16 +402,32 @@ export function FrontPageClient({
       };
     }
 
+    const refMs = Date.parse(edition.updatedAt) || 0;
+    const withinHours = (s: StorySummary, maxHours: number): boolean => {
+      if (isViewingArchive || !refMs) return true;
+      const pubMs = Date.parse(s.publishedAt);
+      if (Number.isNaN(pubMs)) return true;
+      return refMs - pubMs <= maxHours * 3_600_000;
+    };
+
+    const fresh24 = filteredStories.filter((s) => withinHours(s, 24));
+    const aboveFoldPool =
+      fresh24.length >= 11
+        ? fresh24
+        : filteredStories.filter((s) => withinHours(s, 36));
+    const workingPool =
+      aboveFoldPool.length >= 8 ? aboveFoldPool : filteredStories;
+
     // Prefer a multi-source UK, World, or highlighted interest lead on the front page
     const lead =
-      filteredStories.find(
+      workingPool.find(
         (s) =>
           (s.sources.length >= 2 || Boolean(s.matchedTopic)) &&
           (s.section === 'uk' || s.section === 'world' || Boolean(s.matchedTopic))
-      ) ?? filteredStories[0];
+      ) ?? workingPool[0];
 
     const used = new Set<string>([lead.id]);
-    const remaining = filteredStories.filter((s) => !used.has(s.id));
+    const remaining = workingPool.filter((s) => !used.has(s.id));
 
     const left = remaining.slice(0, 3);
     left.forEach((s) => used.add(s.id));
@@ -430,10 +446,19 @@ export function FrontPageClient({
     const folios: Record<string, StorySummary[]> = {};
 
     for (const sec of activeSections) {
-      const folioLimit = sec.id === 'uk' || sec.id === 'business' ? 8 : 5;
-      folios[sec.id] = filteredStories
-        .filter((s) => s.section === sec.id && !used.has(s.id))
-        .slice(0, folioLimit);
+      const folioLimit =
+        sec.id === 'uk' || sec.id === 'world' || sec.id === 'business' ? 5 : 3;
+      const secFresh24 = filteredStories.filter(
+        (s) => s.section === sec.id && !used.has(s.id) && withinHours(s, 24)
+      );
+      const secPool =
+        secFresh24.length >= 2
+          ? secFresh24
+          : filteredStories.filter(
+              (s) =>
+                s.section === sec.id && !used.has(s.id) && withinHours(s, 36)
+            );
+      folios[sec.id] = secPool.slice(0, folioLimit);
     }
 
     return {
@@ -443,7 +468,13 @@ export function FrontPageClient({
       rightColumn: right,
       sectionFolios: folios,
     };
-  }, [filteredStories, isDefaultFrontPage, activeSections]);
+  }, [
+    filteredStories,
+    isDefaultFrontPage,
+    activeSections,
+    edition.updatedAt,
+    isViewingArchive,
+  ]);
 
   return (
     <InterestsProvider initialProfile={initialInterests}>
@@ -600,20 +631,24 @@ export function FrontPageClient({
                 >
                   <div className="flex items-baseline justify-between border-b border-[#D4CCC0] pb-2 mb-4">
                     <h2 className="font-display text-2xl font-bold tracking-tight text-[#141413]">
-                      {label}
+                      <Link
+                        href={`/section/${encodeURIComponent(section.id)}`}
+                        className="hover:text-[#8B1E24] transition-colors"
+                      >
+                        {label}
+                      </Link>
                       {section.isCustom && (
                         <span className="ml-2.5 align-middle border border-[#8B1E24]/30 bg-[#8B1E24]/8 px-1.5 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8B1E24]">
                           Curated Interest
                         </span>
                       )}
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() => setActiveSection(section.id)}
-                      className="cursor-pointer font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
+                    <Link
+                      href={`/section/${encodeURIComponent(section.id)}`}
+                      className="font-ui text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8B1E24] hover:underline"
                     >
                       View All {label} →
-                    </button>
+                    </Link>
                   </div>
 
                   <SectionFolioGrid items={items} />

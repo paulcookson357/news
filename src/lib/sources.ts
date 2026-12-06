@@ -14,7 +14,11 @@ export const CORE_CATEGORIES: CoreCategory[] = [
   'uk',
   'world',
   'business',
+  'politics',
   'tech',
+  'sport',
+  'culture',
+  'health',
 ];
 
 export const SECTION_LABELS: Record<string, string> = {
@@ -22,7 +26,11 @@ export const SECTION_LABELS: Record<string, string> = {
   uk: 'UK Affairs',
   world: 'World',
   business: 'Business & Economy',
+  politics: 'Politics',
   tech: 'Science & Tech',
+  sport: 'Sport',
+  culture: 'Culture',
+  health: 'Health',
 };
 
 export function getSectionLabel(section: string, customLabel?: string): string {
@@ -281,6 +289,14 @@ export const RSS_FEEDS: FeedConfig[] = [
     section: 'uk',
     url: 'https://feeds.skynews.com/feeds/rss/uk.xml',
   },
+  {
+    name: 'The Independent',
+    domain: 'independent.co.uk',
+    region: 'United Kingdom',
+    type: 'Digital Broadsheet',
+    section: 'uk',
+    url: 'https://www.independent.co.uk/news/uk/rss',
+  },
 
   // World & International
   {
@@ -306,6 +322,63 @@ export const RSS_FEEDS: FeedConfig[] = [
     type: 'Broadcast News',
     section: 'world',
     url: 'https://feeds.skynews.com/feeds/rss/world.xml',
+  },
+  {
+    name: 'The Independent',
+    domain: 'independent.co.uk',
+    region: 'United Kingdom',
+    type: 'Digital Broadsheet',
+    section: 'world',
+    url: 'https://www.independent.co.uk/news/world/rss',
+  },
+  {
+    name: 'The Irish Times',
+    domain: 'irishtimes.com',
+    region: 'Ireland / Europe',
+    type: 'Broadsheet Newspaper',
+    section: 'world',
+    url: 'https://www.irishtimes.com/arc/outboundfeeds/rss/',
+  },
+  {
+    name: 'RTÉ News',
+    domain: 'rte.ie',
+    region: 'Ireland / Europe',
+    type: 'Public Broadcaster',
+    section: 'world',
+    url: 'https://www.rte.ie/feeds/rss/?index=/news/',
+  },
+  {
+    name: 'Euronews',
+    domain: 'euronews.com',
+    region: 'Europe',
+    type: 'International Broadcaster',
+    section: 'world',
+    url: 'https://www.euronews.com/rss?format=mrss&level=theme&name=news',
+  },
+  {
+    name: 'CBC News',
+    domain: 'cbc.ca',
+    region: 'Canada',
+    type: 'Public Broadcaster',
+    section: 'world',
+    url: 'https://www.cbc.ca/webfeed/rss/rss-world',
+  },
+  {
+    name: 'CNA',
+    domain: 'channelnewsasia.com',
+    region: 'Singapore / Asia',
+    type: 'Broadcast News',
+    section: 'world',
+    url: 'https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml',
+  },
+  {
+    name: 'Reuters',
+    domain: 'reuters.com',
+    region: 'International',
+    type: 'Wire Agency',
+    section: 'world',
+    url: 'https://news.google.com/rss/search?q=site:reuters.com/world+when:2d&hl=en-GB&gl=GB&ceid=GB:en',
+    isGoogleProxy: true,
   },
   {
     name: 'Associated Press',
@@ -455,6 +528,56 @@ export const RSS_FEEDS: FeedConfig[] = [
     url: 'https://news.google.com/rss/search?q=site:reuters.com/business+OR+site:reuters.com/markets+when:2d&hl=en-GB&gl=GB&ceid=GB:en',
     isGoogleProxy: true,
   },
+  {
+    name: 'CBC News',
+    domain: 'cbc.ca',
+    region: 'Canada',
+    type: 'Public Broadcaster',
+    section: 'business',
+    url: 'https://www.cbc.ca/webfeed/rss/rss-business',
+  },
+
+  // Politics
+  {
+    name: 'BBC News',
+    domain: 'bbc.co.uk',
+    region: 'United Kingdom',
+    type: 'Public Broadcaster',
+    section: 'politics',
+    url: 'https://feeds.bbci.co.uk/news/politics/rss.xml',
+  },
+  {
+    name: 'The Guardian',
+    domain: 'theguardian.com',
+    region: 'United Kingdom',
+    type: 'Broadsheet Newspaper',
+    section: 'politics',
+    url: 'https://www.theguardian.com/politics/rss',
+  },
+  {
+    name: 'Sky News',
+    domain: 'news.sky.com',
+    region: 'United Kingdom',
+    type: 'Broadcast News',
+    section: 'politics',
+    url: 'https://feeds.skynews.com/feeds/rss/politics.xml',
+  },
+  {
+    name: 'Politico',
+    domain: 'politico.eu',
+    region: 'Europe',
+    type: 'Political & Policy Desk',
+    section: 'politics',
+    url: 'https://www.politico.eu/feed/',
+  },
+  {
+    name: 'Politico',
+    domain: 'politico.com',
+    region: 'United States',
+    type: 'Political & Policy Desk',
+    section: 'politics',
+    url: 'https://rss.politico.com/politics-news.xml',
+  },
 
   // Science & Technology
   {
@@ -480,6 +603,117 @@ export const RSS_FEEDS: FeedConfig[] = [
     type: 'Science & Tech Desk',
     section: 'tech',
     url: 'https://feeds.arstechnica.com/arstechnica/index',
+  },
+  {
+    name: 'ScienceDaily',
+    domain: 'sciencedaily.com',
+    region: 'International',
+    type: 'Science Wire',
+    section: 'tech',
+    url: 'https://www.sciencedaily.com/rss/top/science.xml',
+  },
+  {
+    name: 'Reuters',
+    domain: 'reuters.com',
+    region: 'International',
+    type: 'Wire Agency',
+    section: 'tech',
+    url: 'https://news.google.com/rss/search?q=site:reuters.com/technology+when:2d&hl=en-GB&gl=GB&ceid=GB:en',
+    isGoogleProxy: true,
+  },
+
+  // Sport
+  {
+    name: 'BBC News',
+    domain: 'bbc.co.uk',
+    region: 'United Kingdom',
+    type: 'Public Broadcaster',
+    section: 'sport',
+    url: 'https://feeds.bbci.co.uk/sport/rss.xml',
+  },
+  {
+    name: 'BBC News',
+    domain: 'bbc.co.uk',
+    region: 'United Kingdom',
+    type: 'Public Broadcaster',
+    section: 'sport',
+    url: 'https://feeds.bbci.co.uk/sport/football/rss.xml',
+  },
+  {
+    name: 'The Guardian',
+    domain: 'theguardian.com',
+    region: 'United Kingdom',
+    type: 'Broadsheet Newspaper',
+    section: 'sport',
+    url: 'https://www.theguardian.com/uk/sport/rss',
+  },
+  {
+    name: 'The Guardian',
+    domain: 'theguardian.com',
+    region: 'United Kingdom',
+    type: 'Broadsheet Newspaper',
+    section: 'sport',
+    url: 'https://www.theguardian.com/football/rss',
+  },
+  {
+    name: 'Sky Sports',
+    domain: 'skysports.com',
+    region: 'United Kingdom',
+    type: 'Broadcast Sport Desk',
+    section: 'sport',
+    url: 'https://www.skysports.com/rss/12040',
+  },
+  {
+    name: 'ESPN',
+    domain: 'espn.com',
+    region: 'International',
+    type: 'Sports Desk',
+    section: 'sport',
+    url: 'https://www.espn.com/espn/rss/news',
+  },
+
+  // Culture & Arts
+  {
+    name: 'BBC News',
+    domain: 'bbc.co.uk',
+    region: 'United Kingdom',
+    type: 'Public Broadcaster',
+    section: 'culture',
+    url: 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml',
+  },
+  {
+    name: 'The Guardian',
+    domain: 'theguardian.com',
+    region: 'United Kingdom',
+    type: 'Broadsheet Newspaper',
+    section: 'culture',
+    url: 'https://www.theguardian.com/uk/culture/rss',
+  },
+  {
+    name: 'NPR',
+    domain: 'npr.org',
+    region: 'United States',
+    type: 'Public Broadcaster',
+    section: 'culture',
+    url: 'https://feeds.npr.org/1008/rss.xml',
+  },
+
+  // Health & Medicine
+  {
+    name: 'BBC News',
+    domain: 'bbc.co.uk',
+    region: 'United Kingdom',
+    type: 'Public Broadcaster',
+    section: 'health',
+    url: 'https://feeds.bbci.co.uk/news/health/rss.xml',
+  },
+  {
+    name: 'NPR',
+    domain: 'npr.org',
+    region: 'United States',
+    type: 'Public Broadcaster',
+    section: 'health',
+    url: 'https://feeds.npr.org/1128/rss.xml',
   },
 ];
 

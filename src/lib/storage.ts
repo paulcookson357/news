@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { computeEffectiveWeight, type ExtractedKeywordEntry } from './interests';
-import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from './sources';
+import {
+  applyInterestCuration,
+  computeEffectiveWeight,
+  type ExtractedKeywordEntry,
+} from './interests';
+import {
+  DEFAULT_EDITION_SECTIONS,
+  getSectionLabel,
+  REPUTABLE_DOMAINS,
+} from './sources';
 import type {
   DeepDiveArticle,
   DeepDiveSection,
@@ -353,20 +361,38 @@ export async function loadEdition(editionId?: string): Promise<Edition | null> {
         const rows = (await editionRes.json()) as SupabaseEditionRow[];
         const latest = rows[0];
         if (latest && Array.isArray(latest.story_ids) && latest.story_ids.length > 0) {
-          const idFilter = latest.story_ids
-            .map((id) => `"${id.replace(/"/g, '')}"`)
-            .join(',');
-          const storiesRes = await fetchWithRetry(
-            `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&id=in.(${encodeURIComponent(
-              idFilter
-            )})`,
-            {
-              headers: buildSupabaseHeaders(cfg.key),
-            }
+          const chunks: string[][] = [];
+          for (let i = 0; i < latest.story_ids.length; i += 50) {
+            chunks.push(latest.story_ids.slice(i, i + 50));
+          }
+
+          const storyResponses = await Promise.all(
+            chunks.map((chunk) => {
+              const idFilter = chunk
+                .map((id) => `"${id.replace(/"/g, '')}"`)
+                .join(',');
+              return fetchWithRetry(
+                `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&id=in.(${encodeURIComponent(
+                  idFilter
+                )})`,
+                {
+                  headers: buildSupabaseHeaders(cfg.key),
+                }
+              );
+            })
           );
 
-          if (storiesRes.ok) {
-            const storyRows = (await storiesRes.json()) as SupabaseStoryRow[];
+          const storyRows: SupabaseStoryRow[] = [];
+          for (const storiesRes of storyResponses) {
+            if (storiesRes.ok) {
+              const batch = (await storiesRes.json()) as SupabaseStoryRow[];
+              if (Array.isArray(batch)) {
+                storyRows.push(...batch);
+              }
+            }
+          }
+
+          if (storyRows.length > 0) {
             const byId = new Map(storyRows.map((r) => [r.id, mapStoryRow(r)]));
             const rawOrderedStories = latest.story_ids
               .map((id) => byId.get(id))
@@ -673,9 +699,9 @@ export async function searchArchiveStories(
 }
 
 export async function loadLatestDispatches(
-  limit = 100
+  limit = 200
 ): Promise<StorySummary[]> {
-  const [currentEdition] = await Promise.all([loadEdition()]);
+  const currentEdition = await loadEdition();
   const cfg = getSupabaseConfig();
   let dbStories: StorySummary[] = [];
 
@@ -714,6 +740,113 @@ export async function loadLatestDispatches(
       (a, b) =>
         (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
     )
+    .slice(0, limit);
+}
+
+export async function loadSectionStories(
+  section: string,
+  limit = 60
+): Promise<StorySummary[]> {
+  const normalizedSection = section.trim().toLowerCase();
+  if (!normalizedSection) return [];
+
+  const currentEdition = await loadEdition();
+  const editionMatches = (currentEdition?.stories ?? []).filter(
+    (s) => s.section === normalizedSection
+  );
+
+  const cfg = getSupabaseConfig();
+  let dbStories: StorySummary[] = [];
+
+  if (cfg) {
+    try {
+      const res = await fetchWithRetry(
+        `${cfg.url}/rest/v1/meridian_stories?select=id,title,summary,section,published_at,primary_source,score,sources,image_url,image_source,matched_topic&section=eq.${encodeURIComponent(
+          normalizedSection
+        )}&order=published_at.desc&limit=${limit}`,
+        {
+          headers: buildSupabaseHeaders(cfg.key),
+        }
+      );
+      if (res.ok) {
+        const rows = (await res.json()) as SupabaseStoryRow[];
+        dbStories = rows.map(mapStoryRow);
+      }
+    } catch {
+      // Fall back to current edition stories
+    }
+  }
+
+  const seenIds = new Set<string>();
+  const seenTitles = new Set<string>();
+  const combined: StorySummary[] = [];
+
+  for (const story of [...editionMatches, ...dbStories]) {
+    const normTitle = story.title.trim().toLowerCase();
+    if (seenIds.has(story.id) || seenTitles.has(normTitle)) continue;
+    seenIds.add(story.id);
+    seenTitles.add(normTitle);
+    combined.push(story);
+  }
+
+  const ranked = [...combined].sort((a, b) => b.score - a.score);
+  const topFourIds = new Set(ranked.slice(0, 4).map((s) => s.id));
+  const topFour = ranked.slice(0, 4);
+  const rest = combined
+    .filter((s) => !topFourIds.has(s.id))
+    .sort(
+      (a, b) =>
+        (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
+    );
+
+  return [...topFour, ...rest].slice(0, limit);
+}
+
+export async function loadStoriesByDomain(
+  domain: string,
+  limit = 60
+): Promise<StorySummary[]> {
+  const normalizedDomain = domain.trim().toLowerCase().replace(/^www\./, '');
+  if (!normalizedDomain) return [];
+
+  const meta = REPUTABLE_DOMAINS[normalizedDomain];
+  const pool = await loadLatestDispatches(250);
+
+  return pool
+    .filter((story) => {
+      const domainMatch = story.sources.some(
+        (src) => src.domain.toLowerCase().replace(/^www\./, '') === normalizedDomain
+      );
+      if (domainMatch) return true;
+      if (meta) {
+        return (
+          story.primarySource.toLowerCase() === meta.name.toLowerCase() ||
+          story.sources.some(
+            (src) => src.name.toLowerCase() === meta.name.toLowerCase()
+          )
+        );
+      }
+      return false;
+    })
+    .sort(
+      (a, b) =>
+        (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)
+    )
+    .slice(0, limit);
+}
+
+export async function loadInterestMatchedStories(
+  profile: InterestProfile,
+  limit = 60
+): Promise<StorySummary[]> {
+  if (!profile.topics || profile.topics.length === 0) return [];
+  const pool = await loadLatestDispatches(200);
+  const activeSlugs = new Set(profile.topics.map((t) => t.slug));
+  const { stories: curated } = applyInterestCuration(pool, profile);
+
+  return curated
+    .filter((s) => s.matchedTopic && activeSlugs.has(s.matchedTopic.slug))
+    .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 }
 

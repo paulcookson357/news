@@ -1,4 +1,12 @@
-export type CoreCategory = 'uk' | 'world' | 'business' | 'tech';
+export type CoreCategory =
+  | 'uk'
+  | 'world'
+  | 'business'
+  | 'politics'
+  | 'tech'
+  | 'sport'
+  | 'culture'
+  | 'health';
 export type StoryCategory = CoreCategory | (string & {});
 export type NewsSection = 'front' | StoryCategory;
 export type EditionSlot = 'morning' | 'midday' | 'evening';

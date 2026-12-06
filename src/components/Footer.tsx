@@ -1,17 +1,29 @@
+import Link from 'next/link';
+
 const REPUTABLE_SOURCE_LIST = [
   'BBC News',
   'The Guardian',
   'Sky News',
+  'Sky Sports',
+  'The Independent',
+  'The Irish Times',
+  'RTÉ News',
   'Associated Press',
   'Reuters',
+  'Politico',
+  'Euronews',
   'Deutsche Welle',
   'France 24',
   'Al Jazeera',
+  'CNA',
+  'CBC News',
   'NPR',
   'PBS NewsHour',
   'ABC News (AU)',
   'Ars Technica',
+  'ScienceDaily',
   'CNBC',
+  'ESPN',
 ];
 
 export function Footer() {
@@ -30,6 +42,38 @@ export function Footer() {
               search across reputable outlets to assemble an expanded news
               report.
             </p>
+            <nav
+              aria-label="Footer navigation"
+              className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 font-ui text-[11px] font-semibold uppercase tracking-[0.1em]"
+            >
+              <Link href="/" className="text-[#141413] hover:text-[#8B1E24]">
+                Front Page
+              </Link>
+              <Link
+                href="/dispatches"
+                className="text-[#141413] hover:text-[#8B1E24]"
+              >
+                Latest Dispatches
+              </Link>
+              <Link
+                href="/sources"
+                className="text-[#141413] hover:text-[#8B1E24]"
+              >
+                Press Directory
+              </Link>
+              <Link
+                href="/archive"
+                className="text-[#141413] hover:text-[#8B1E24]"
+              >
+                14-Day Archive
+              </Link>
+              <Link
+                href="/interests"
+                className="text-[#8B1E24] hover:underline"
+              >
+                My Curated Desk
+              </Link>
+            </nav>
           </div>
 
           <div className="md:col-span-4">

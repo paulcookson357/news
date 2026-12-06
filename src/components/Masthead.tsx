@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {
   Calendar,
   ChevronDown,
@@ -406,6 +407,35 @@ export function Masthead({
             Factual multi-source reporting gathered from public broadcasters,
             wires &amp; broadsheets
           </p>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-ui text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em]">
+            <Link
+              href="/dispatches"
+              className="text-[#1D3557] hover:text-[#8B1E24] transition-colors"
+            >
+              Latest Dispatches
+            </Link>
+            <span className="text-[#D4CCC0]">·</span>
+            <Link
+              href="/sources"
+              className="text-[#1D3557] hover:text-[#8B1E24] transition-colors"
+            >
+              Press Directory
+            </Link>
+            <span className="text-[#D4CCC0]">·</span>
+            <Link
+              href="/archive"
+              className="text-[#1D3557] hover:text-[#8B1E24] transition-colors"
+            >
+              14-Day Archive
+            </Link>
+            <span className="text-[#D4CCC0]">·</span>
+            <Link
+              href="/interests"
+              className="text-[#8B1E24] hover:underline transition-colors"
+            >
+              My Curated Desk
+            </Link>
+          </div>
         </div>
 
         {/* Navigation Strip & Inline Filter */}
@@ -414,26 +444,25 @@ export function Masthead({
             aria-label="Newspaper sections"
             className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto min-w-0 lg:flex-1 pb-1 lg:pb-0"
           >
-            <button
-              type="button"
+            <Link
+              href="/"
               onClick={() => onSelectSection('front')}
-              className={`shrink-0 cursor-pointer px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
+              className={`shrink-0 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
                 activeSection === 'front'
                   ? 'bg-[#141413] text-[#F7F4EE] font-semibold'
                   : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
               }`}
             >
               {getSectionLabel('front')}
-            </button>
+            </Link>
 
             {sections.map((sec) => {
               const isActive = activeSection === sec.id;
               return (
-                <button
+                <Link
                   key={sec.id}
-                  type="button"
-                  onClick={() => onSelectSection(sec.id)}
-                  className={`shrink-0 inline-flex cursor-pointer items-center gap-1.5 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
+                  href={`/section/${encodeURIComponent(sec.id)}`}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
                     isActive
                       ? 'bg-[#141413] text-[#F7F4EE] font-semibold'
                       : sec.isCustom
@@ -450,7 +479,7 @@ export function Masthead({
                     />
                   )}
                   <span>{getSectionLabel(sec.id, sec.label)}</span>
-                </button>
+                </Link>
               );
             })}
           </nav>

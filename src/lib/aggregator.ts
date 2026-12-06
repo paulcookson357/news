@@ -364,7 +364,7 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
       'User-Agent': 'Mozilla/5.0 (compatible; TheMeridianPress/1.0)',
       Accept: 'application/rss+xml, application/xml, text/xml, */*',
     },
-    signal: AbortSignal.timeout(6500),
+    signal: AbortSignal.timeout(5500),
     cache: 'no-store',
   });
 
@@ -377,7 +377,7 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
   const now = Date.now();
   const articles: RawArticle[] = [];
 
-  for (const entry of entries.slice(0, feed.isTopicSearch ? 18 : 28)) {
+  for (const entry of entries.slice(0, feed.isTopicSearch ? 20 : 35)) {
     const entryUrl = feed.isBingSearch
       ? extractBingTargetUrl(entry.link)
       : entry.link;
@@ -566,7 +566,8 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
     const sourceCount = sortedMembers.length;
     const ukBonus = section === 'uk' ? 1.4 : 0;
     const snippetQuality = primary.snippet.length >= 80 ? 1.0 : 0.2;
-    const recencyScore = Math.max(0, 12 - hoursOld * 0.45);
+    const stalePenalty = hoursOld > 26 ? 6 : 0;
+    const recencyScore = Math.max(0, 14 - hoursOld * 0.48) - stalePenalty;
     const score = sourceCount * 6 + recencyScore + ukBonus + snippetQuality;
 
     const sources: StorySource[] = sortedMembers.map((m) => ({
@@ -619,14 +620,29 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
 
 function curateBalancedEdition(
   allStories: StorySummary[],
-  sections: EditionSection[]
+  sections: EditionSection[],
+  previousIds?: Set<string>
 ): StorySummary[] {
   const customCount = sections.filter((s) => s.isCustom).length;
   const baseTargets: Record<string, number> = {
-    uk: Math.max(15, 20 - customCount),
-    world: Math.max(13, 17 - Math.floor(customCount / 2)),
-    business: Math.max(15, 20 - customCount),
-    tech: Math.max(8, 11 - Math.floor(customCount / 2)),
+    uk: Math.max(18, 24 - customCount),
+    world: Math.max(18, 24 - customCount),
+    business: Math.max(18, 24 - customCount),
+    politics: Math.max(14, 18 - Math.floor(customCount / 2)),
+    tech: Math.max(12, 16 - Math.floor(customCount / 2)),
+    sport: Math.max(14, 18 - Math.floor(customCount / 2)),
+    culture: Math.max(9, 12 - Math.floor(customCount / 3)),
+    health: Math.max(9, 12 - Math.floor(customCount / 3)),
+  };
+
+  const nowMs = Date.now();
+  const effectiveRank = (story: StorySummary): number => {
+    const hoursOld = Math.max(
+      0,
+      (nowMs - (Date.parse(story.publishedAt) || 0)) / 3_600_000
+    );
+    const repeatPenalty = previousIds?.has(story.id) && hoursOld > 6 ? 7.5 : 0;
+    return story.score - repeatPenalty;
   };
 
   const selected: StorySummary[] = [];
@@ -635,14 +651,14 @@ function curateBalancedEdition(
   for (const sec of sections) {
     const pool = allStories
       .filter((s) => s.section === sec.id && !usedIds.has(s.id))
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => effectiveRank(b) - effectiveRank(a));
 
     const target = sec.isCustom
       ? customCount <= 2
-        ? 9
-        : 7
-      : (baseTargets[sec.id] ?? 10);
-    const maxPerOutlet = sec.id === 'uk' ? 7 : 4;
+        ? 10
+        : 8
+      : (baseTargets[sec.id] ?? 12);
+    const maxPerOutlet = sec.id === 'uk' ? 7 : 5;
 
     const catPicked: StorySummary[] = [];
     const outletCounts: Record<string, number> = {};
@@ -669,8 +685,8 @@ function curateBalancedEdition(
     selected.push(...catPicked);
   }
 
-  // Sort overall by score descending so lead story selection is crisp
-  return selected.sort((a, b) => b.score - a.score);
+  // Sort overall by freshness-adjusted rank descending so lead story selection stays current
+  return selected.sort((a, b) => effectiveRank(b) - effectiveRank(a));
 }
 
 export function formatEditionDate(date: Date): string {
@@ -760,7 +776,7 @@ async function enrichFeaturedStoryImages(
 
   const candidates = Array.from(targetMap.values())
     .filter((s) => !s.imageUrl || isLowResThumbnailUrl(s.imageUrl))
-    .slice(0, 10);
+    .slice(0, 12);
 
   await Promise.allSettled(
     candidates.map(async (story) => {
@@ -829,7 +845,11 @@ export async function fetchLatestEdition(
     clustered,
     interestProfile
   );
-  const curated = curateBalancedEdition(interestScoredStories, sections);
+  const curated = curateBalancedEdition(
+    interestScoredStories,
+    sections,
+    previousIds
+  );
   const activeSections = sections.filter(
     (sec) => !sec.isCustom || curated.some((s) => s.section === sec.id)
   );
