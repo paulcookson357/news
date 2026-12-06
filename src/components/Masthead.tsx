@@ -36,7 +36,6 @@ interface MastheadProps {
   onSelectEdition: (editionId: string) => void;
   onReturnToLatest: () => void;
   activeSection: NewsSection;
-  onSelectSection: (section: NewsSection) => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   isUpdating: boolean;
@@ -123,7 +122,6 @@ export function Masthead({
   onSelectEdition,
   onReturnToLatest,
   activeSection,
-  onSelectSection,
   searchQuery,
   onSearchChange,
   isUpdating,
@@ -444,18 +442,6 @@ export function Masthead({
             aria-label="Newspaper sections"
             className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto min-w-0 lg:flex-1 pb-1 lg:pb-0"
           >
-            <Link
-              href="/"
-              onClick={() => onSelectSection('front')}
-              className={`shrink-0 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
-                activeSection === 'front'
-                  ? 'bg-[#141413] text-[#F7F4EE] font-semibold'
-                  : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
-              }`}
-            >
-              {getSectionLabel('front')}
-            </Link>
-
             {sections.map((sec) => {
               const isActive = activeSection === sec.id;
               return (

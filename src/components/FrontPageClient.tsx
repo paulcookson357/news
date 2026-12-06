@@ -142,7 +142,7 @@ export function FrontPageClient({
 }: FrontPageClientProps) {
   const [edition, setEdition] = useState<Edition>(initialEdition);
   const [archive, setArchive] = useState<EditionArchiveItem[]>(initialArchive);
-  const [activeSection, setActiveSection] = useState<NewsSection>('front');
+  const activeSection: NewsSection = 'front';
   const [searchQuery, setSearchQuery] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [isLoadingEdition, setIsLoadingEdition] = useState(false);
@@ -494,7 +494,6 @@ export function FrontPageClient({
           onSelectEdition={handleSelectEdition}
           onReturnToLatest={handleReturnToLatest}
           activeSection={effectiveActiveSection}
-          onSelectSection={setActiveSection}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           isUpdating={isUpdating}

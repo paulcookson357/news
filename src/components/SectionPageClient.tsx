@@ -126,12 +126,6 @@ export function SectionPageClient({
               aria-label="Broadsheet desks"
               className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto min-w-0 lg:flex-1 pb-1 lg:pb-0"
             >
-              <Link
-                href="/"
-                className="shrink-0 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]"
-              >
-                Front Page
-              </Link>
               {allSections.map((sec) => {
                 const isActive = sec.id === slug;
                 return (
