@@ -103,7 +103,7 @@ export function StoryCard({
               Lead Dispatch · {getSectionLabel(story.section, story.sectionLabel)}
             </span>
             {multiSource && (
-              <span className="border border-[#1D3557]/30 bg-[#1D3557]/8 px-1.5 py-0.5 text-[10px] font-semibold text-[#1D3557]">
+              <span className="shrink-0 whitespace-nowrap border border-[#1D3557]/30 bg-[#1D3557]/8 px-1.5 py-0.5 text-[10px] font-semibold text-[#1D3557]">
                 {story.sources.length} Sources Corroborated
               </span>
             )}
@@ -169,11 +169,11 @@ export function StoryCard({
   if (variant === 'brief') {
     return (
       <article className="group py-3 first:pt-0 last:pb-0">
-        <div className="flex items-center justify-between gap-2 font-ui text-[10px] uppercase tracking-[0.12em] text-[#5C574F]">
-          <span className="font-semibold text-[#8B1E24]">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-ui text-[10px] uppercase tracking-[0.12em] text-[#5C574F]">
+          <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B1E24]">
             {getSectionLabel(story.section, story.sectionLabel)}
           </span>
-          <time dateTime={story.publishedAt}>
+          <time dateTime={story.publishedAt} className="shrink-0 whitespace-nowrap">
             {formatStoryTime(story.publishedAt)}
           </time>
         </div>
@@ -218,22 +218,25 @@ export function StoryCard({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-ui text-[10px] uppercase tracking-[0.12em]">
-          <span className="font-semibold text-[#8B1E24]">
-            {getSectionLabel(story.section, story.sectionLabel)}
-          </span>
-          <div className="flex items-center gap-1.5 text-[#5C574F]">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="shrink-0 whitespace-nowrap font-semibold text-[#8B1E24]">
+              {getSectionLabel(story.section, story.sectionLabel)}
+            </span>
             {multiSource && (
               <>
-                <span className="text-[#1D3557] font-semibold">
+                <span className="text-[#D4CCC0]" aria-hidden="true">·</span>
+                <span className="shrink-0 whitespace-nowrap font-semibold text-[#1D3557]">
                   {story.sources.length} Sources
                 </span>
-                <span className="text-[#D4CCC0]">·</span>
               </>
             )}
-            <time dateTime={story.publishedAt}>
-              {formatStoryTime(story.publishedAt)}
-            </time>
           </div>
+          <time
+            dateTime={story.publishedAt}
+            className="shrink-0 whitespace-nowrap text-[#5C574F]"
+          >
+            {formatStoryTime(story.publishedAt)}
+          </time>
         </div>
 
         <h3
