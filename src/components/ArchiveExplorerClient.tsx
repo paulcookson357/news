@@ -8,18 +8,15 @@ import type {
   EditionArchiveItem,
   EditionSection,
   EditionSlot,
-  InterestProfile,
   StorySummary,
 } from '@/lib/types';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
 import { StoryCard } from './StoryCard';
 import { SubPageHeader } from './SubPageHeader';
 
 interface ArchiveExplorerClientProps {
   archive: EditionArchiveItem[];
   sections: EditionSection[];
-  initialInterests?: InterestProfile;
 }
 
 const SLOT_ORDER: EditionSlot[] = ['morning', 'midday', 'evening'];
@@ -57,7 +54,6 @@ function formatShortTime(iso: string): string {
 export function ArchiveExplorerClient({
   archive,
   sections,
-  initialInterests,
 }: ArchiveExplorerClientProps) {
   const [query, setQuery] = useState('');
   const [activeSection, setActiveSection] = useState('all');
@@ -124,7 +120,6 @@ export function ArchiveExplorerClient({
   }, [archive]);
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
       <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
         <SubPageHeader activePath="/archive" />
 
@@ -307,6 +302,5 @@ export function ArchiveExplorerClient({
 
         <Footer />
       </div>
-    </InterestsProvider>
   );
 }

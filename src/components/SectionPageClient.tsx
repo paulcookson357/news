@@ -1,16 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { RefreshCw, Search, ThumbsUp, X } from 'lucide-react';
+import { RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { getSectionLabel } from '@/lib/sources';
 import type {
   EditionSection,
-  InterestProfile,
   StorySummary,
 } from '@/lib/types';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
 import { StoryCard } from './StoryCard';
 import { SubPageHeader } from './SubPageHeader';
 
@@ -20,7 +18,6 @@ interface SectionPageClientProps {
   initialStories: StorySummary[];
   allSections: EditionSection[];
   initialUpdatedAt?: string;
-  initialInterests?: InterestProfile;
 }
 
 function chunkIntoThree<T>(items: T[]): T[][] {
@@ -36,7 +33,6 @@ export function SectionPageClient({
   sectionLabel,
   initialStories,
   allSections,
-  initialInterests,
 }: SectionPageClientProps) {
   const [stories, setStories] = useState<StorySummary[]>(initialStories);
   const [selectedSource, setSelectedSource] = useState<string>('all');
@@ -88,7 +84,7 @@ export function SectionPageClient({
           edition?: { stories?: StorySummary[] };
         };
         const updated = (data.edition?.stories ?? []).filter(
-          (s) => s.section === slug || s.matchedTopic?.slug === slug
+          (s) => s.section === slug
         );
         if (updated.length > 0) {
           setStories(updated);
@@ -100,7 +96,6 @@ export function SectionPageClient({
   };
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
       <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
         <SubPageHeader
           activePath={`/section/${slug}`}
@@ -135,19 +130,9 @@ export function SectionPageClient({
                     className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
                       isActive
                         ? 'bg-[#141413] text-[#F7F4EE] font-semibold'
-                        : sec.isCustom
-                          ? 'text-[#8B1E24] font-semibold hover:bg-[#EFEAE0]'
-                          : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
+                        : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
                     }`}
                   >
-                    {sec.isCustom && (
-                      <ThumbsUp
-                        className={`h-3 w-3 shrink-0 ${
-                          isActive ? 'text-[#F7F4EE]' : 'text-[#8B1E24]'
-                        }`}
-                        fill="currentColor"
-                      />
-                    )}
                     <span>{getSectionLabel(sec.id, sec.label)}</span>
                   </Link>
                 );
@@ -322,6 +307,5 @@ export function SectionPageClient({
 
         <Footer />
       </div>
-    </InterestsProvider>
   );
 }

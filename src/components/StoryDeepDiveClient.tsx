@@ -14,13 +14,10 @@ import {
 import { getSectionLabel } from '@/lib/sources';
 import type {
   DeepDiveArticle,
-  InterestProfile,
   StorySummary,
 } from '@/lib/types';
 import { DispatchLoadingDesk } from './DispatchLoadingDesk';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
-import { LikeStoryButton } from './LikeStoryButton';
 import { formatStoryTime, StoryCard } from './StoryCard';
 
 interface StoryDeepDiveClientProps {
@@ -28,7 +25,6 @@ interface StoryDeepDiveClientProps {
   initialStory: StorySummary | null;
   initialArticle: DeepDiveArticle | null;
   relatedStories?: StorySummary[];
-  initialInterests?: InterestProfile;
 }
 
 export function StoryDeepDiveClient({
@@ -36,7 +32,6 @@ export function StoryDeepDiveClient({
   initialStory,
   initialArticle,
   relatedStories = [],
-  initialInterests,
 }: StoryDeepDiveClientProps) {
   const [story, setStory] = useState<StorySummary | null>(initialStory);
   const [article, setArticle] = useState<DeepDiveArticle | null>(
@@ -181,7 +176,6 @@ export function StoryDeepDiveClient({
   const leadPhotoCredit = story?.imageSource || story?.primarySource;
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
     <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
       {/* Compact Masthead Bar */}
       <header className="border-b border-[#D4CCC0] bg-[#F7F4EE]">
@@ -234,18 +228,7 @@ export function StoryDeepDiveClient({
           </div>
 
           <h1 className="mt-3 font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-bold leading-[1.12] tracking-[-0.015em] text-[#141413]">
-            <span>{displayTitle}</span>
-            <LikeStoryButton
-              story={
-                story ?? {
-                  id: storyId,
-                  title: displayTitle,
-                  summary: article?.standfirst ?? '',
-                  section: displaySection,
-                }
-              }
-              size="md"
-            />
+            {displayTitle}
           </h1>
 
           {(article?.standfirst || story?.summary) && (
@@ -529,6 +512,5 @@ export function StoryDeepDiveClient({
 
       <Footer />
     </div>
-    </InterestsProvider>
   );
 }

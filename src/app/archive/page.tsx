@@ -6,7 +6,6 @@ import { DEFAULT_EDITION_SECTIONS } from '@/lib/sources';
 import {
   listEditionArchive,
   loadEdition,
-  loadInterestProfile,
 } from '@/lib/storage';
 
 export const metadata: Metadata = {
@@ -17,17 +16,15 @@ export const metadata: Metadata = {
 
 async function ArchiveLoader() {
   await connection();
-  const [archive, edition, profile] = await Promise.all([
+  const [archive, edition] = await Promise.all([
     listEditionArchive(),
     loadEdition(),
-    loadInterestProfile(),
   ]);
 
   return (
     <ArchiveExplorerClient
       archive={archive}
       sections={edition?.sections ?? DEFAULT_EDITION_SECTIONS}
-      initialInterests={profile}
     />
   );
 }

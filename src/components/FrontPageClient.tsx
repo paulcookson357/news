@@ -8,20 +8,17 @@ import type {
   Edition,
   EditionArchiveItem,
   EditionSection,
-  InterestProfile,
   NewsSection,
   StorySummary,
   UpdateStats,
 } from '@/lib/types';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
 import { Masthead } from './Masthead';
 import { StoryCard } from './StoryCard';
 
 interface FrontPageClientProps {
   initialEdition: Edition;
   initialArchive?: EditionArchiveItem[];
-  initialInterests?: InterestProfile;
 }
 
 const EDITION_STORAGE_KEY = 'meridian_edition_v2';
@@ -135,10 +132,11 @@ function SectionFolioGrid({ items }: { items: StorySummary[] }) {
   return null;
 }
 
+const CORE_SECTION_IDS = new Set(DEFAULT_EDITION_SECTIONS.map((s) => s.id));
+
 export function FrontPageClient({
   initialEdition,
   initialArchive = [],
-  initialInterests,
 }: FrontPageClientProps) {
   const [edition, setEdition] = useState<Edition>(initialEdition);
   const [archive, setArchive] = useState<EditionArchiveItem[]>(initialArchive);
@@ -316,29 +314,10 @@ export function FrontPageClient({
   };
 
   const activeSections = useMemo<EditionSection[]>(() => {
-    const base =
-      edition.sections && edition.sections.length > 0
-        ? edition.sections
-        : DEFAULT_EDITION_SECTIONS;
-
-    if (!isViewingArchive) {
-      return base.filter((sec) => sec.id !== 'environment');
-    }
-
-    const ids = new Set(base.map((s) => s.id));
-    const extras: EditionSection[] = [];
-    for (const story of edition.stories) {
-      if (!ids.has(story.section)) {
-        ids.add(story.section);
-        extras.push({
-          id: story.section,
-          label: getSectionLabel(story.section, story.sectionLabel),
-          isCustom: Boolean(story.matchedTopic),
-        });
-      }
-    }
-    return [...base, ...extras];
-  }, [edition.sections, edition.stories, isViewingArchive]);
+    const editionCore =
+      edition.sections?.filter((sec) => CORE_SECTION_IDS.has(sec.id)) ?? [];
+    return editionCore.length > 0 ? editionCore : DEFAULT_EDITION_SECTIONS;
+  }, [edition.sections]);
 
   const effectiveActiveSection =
     activeSection === 'front' ||
@@ -418,12 +397,12 @@ export function FrontPageClient({
     const workingPool =
       aboveFoldPool.length >= 8 ? aboveFoldPool : filteredStories;
 
-    // Prefer a multi-source UK, World, or highlighted interest lead on the front page
+    // Prefer a multi-source UK or World lead on the front page
     const lead =
       workingPool.find(
         (s) =>
-          (s.sources.length >= 2 || Boolean(s.matchedTopic)) &&
-          (s.section === 'uk' || s.section === 'world' || Boolean(s.matchedTopic))
+          s.sources.length >= 2 &&
+          (s.section === 'uk' || s.section === 'world')
       ) ?? workingPool[0];
 
     const used = new Set<string>([lead.id]);
@@ -477,7 +456,6 @@ export function FrontPageClient({
   ]);
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
       <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
         <Masthead
           editionId={edition.id}
@@ -636,11 +614,6 @@ export function FrontPageClient({
                       >
                         {label}
                       </Link>
-                      {section.isCustom && (
-                        <span className="ml-2.5 align-middle border border-[#8B1E24]/30 bg-[#8B1E24]/8 px-1.5 py-0.5 font-ui text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8B1E24]">
-                          Curated Interest
-                        </span>
-                      )}
                     </h2>
                     <Link
                       href={`/section/${encodeURIComponent(section.id)}`}
@@ -818,6 +791,5 @@ export function FrontPageClient({
 
       <Footer />
     </div>
-    </InterestsProvider>
   );
 }

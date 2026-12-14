@@ -67,12 +67,6 @@ export function Footer() {
               >
                 14-Day Archive
               </Link>
-              <Link
-                href="/interests"
-                className="text-[#8B1E24] hover:underline"
-              >
-                My Curated Desk
-              </Link>
             </nav>
           </div>
 

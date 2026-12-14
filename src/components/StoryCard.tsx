@@ -5,7 +5,6 @@ import { ArrowRight } from 'lucide-react';
 import { useState } from 'react';
 import { getSectionLabel } from '@/lib/sources';
 import type { StorySummary } from '@/lib/types';
-import { LikeStoryButton } from './LikeStoryButton';
 
 interface StoryCardProps {
   story: StorySummary;
@@ -117,7 +116,6 @@ export function StoryCard({
             >
               {story.title}
             </Link>
-            <LikeStoryButton story={story} size="md" />
           </h2>
 
           {showImage && story.imageUrl && (
@@ -186,7 +184,6 @@ export function StoryCard({
           >
             {story.title}
           </Link>
-          <LikeStoryButton story={story} size="sm" />
         </h3>
 
         <p className="mt-1.5 font-editorial text-sm leading-relaxed text-[#5C574F] line-clamp-2">
@@ -253,7 +250,6 @@ export function StoryCard({
           >
             {story.title}
           </Link>
-          <LikeStoryButton story={story} size="sm" />
         </h3>
 
         {story.summary && (

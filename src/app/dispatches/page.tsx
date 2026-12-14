@@ -6,7 +6,6 @@ import { fetchLatestEdition } from '@/lib/aggregator';
 import { DEFAULT_EDITION_SECTIONS } from '@/lib/sources';
 import {
   loadEdition,
-  loadInterestProfile,
   loadLatestDispatches,
 } from '@/lib/storage';
 
@@ -18,10 +17,9 @@ export const metadata: Metadata = {
 
 async function LatestDispatchesLoader() {
   await connection();
-  const [loadedStories, edition, initialInterests] = await Promise.all([
+  const [loadedStories, edition] = await Promise.all([
     loadLatestDispatches(200),
     loadEdition(),
-    loadInterestProfile(),
   ]);
 
   let stories = loadedStories;
@@ -38,7 +36,6 @@ async function LatestDispatchesLoader() {
       initialStories={stories}
       initialSections={activeEdition?.sections ?? DEFAULT_EDITION_SECTIONS}
       initialUpdatedAt={activeEdition?.updatedAt}
-      initialInterests={initialInterests}
     />
   );
 }

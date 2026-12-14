@@ -6,12 +6,9 @@ import { useMemo, useState } from 'react';
 import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from '@/lib/sources';
 import type {
   EditionSection,
-  InterestProfile,
   StorySummary,
 } from '@/lib/types';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
-import { LikeStoryButton } from './LikeStoryButton';
 import { formatStoryTime, persistStoryForDeepDive } from './StoryCard';
 import { SubPageHeader } from './SubPageHeader';
 
@@ -19,14 +16,12 @@ interface LatestDispatchesClientProps {
   initialStories: StorySummary[];
   initialSections: EditionSection[];
   initialUpdatedAt?: string;
-  initialInterests?: InterestProfile;
 }
 
 export function LatestDispatchesClient({
   initialStories,
   initialSections,
   initialUpdatedAt,
-  initialInterests,
 }: LatestDispatchesClientProps) {
   const [stories, setStories] = useState<StorySummary[]>(initialStories);
   const [sections, setSections] = useState<EditionSection[]>(
@@ -130,7 +125,6 @@ export function LatestDispatchesClient({
   };
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
       <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
         <SubPageHeader
           activePath="/dispatches"
@@ -333,7 +327,6 @@ export function LatestDispatchesClient({
                           >
                             {story.title}
                           </Link>
-                          <LikeStoryButton story={story} size="sm" />
                         </h2>
                       </div>
                     </article>
@@ -359,6 +352,5 @@ export function LatestDispatchesClient({
 
         <Footer />
       </div>
-    </InterestsProvider>
   );
 }

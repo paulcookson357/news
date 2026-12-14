@@ -4,10 +4,6 @@ export interface FeedConfig extends SourceMeta {
   section: StoryCategory;
   url: string;
   isGoogleProxy?: boolean;
-  isTopicSearch?: boolean;
-  isBingSearch?: boolean;
-  topicSlug?: string;
-  topicLabel?: string;
 }
 
 export const CORE_CATEGORIES: CoreCategory[] = [
@@ -52,7 +48,6 @@ export const DEFAULT_EDITION_SECTIONS: EditionSection[] = CORE_CATEGORIES.map(
   (id) => ({
     id,
     label: SECTION_LABELS[id],
-    isCustom: false,
   })
 );
 

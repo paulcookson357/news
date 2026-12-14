@@ -13,7 +13,6 @@ const QUICK_LINKS = [
   { href: '/dispatches', label: 'Dispatches' },
   { href: '/sources', label: 'Sources' },
   { href: '/archive', label: 'Archive' },
-  { href: '/interests', label: 'My Desk' },
 ];
 
 export function SubPageHeader({ activePath, rightAction }: SubPageHeaderProps) {

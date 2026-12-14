@@ -1,10 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import {
-  applyInterestCuration,
-  buildDynamicInterestFeeds,
-} from './interests';
-import {
-  extractBingTargetUrl,
+  DEFAULT_EDITION_SECTIONS,
   RSS_FEEDS,
   type FeedConfig,
   getReputableMeta,
@@ -13,7 +9,6 @@ import {
 } from './sources';
 import {
   getCachedRawArticles,
-  loadInterestProfile,
   saveEdition,
 } from './storage';
 import {
@@ -377,10 +372,8 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
   const now = Date.now();
   const articles: RawArticle[] = [];
 
-  for (const entry of entries.slice(0, feed.isTopicSearch ? 20 : 35)) {
-    const entryUrl = feed.isBingSearch
-      ? extractBingTargetUrl(entry.link)
-      : entry.link;
+  for (const entry of entries.slice(0, 35)) {
+    const entryUrl = entry.link;
     const isLive = isLiveBlogUrl(entryUrl, entry.title);
     const title = cleanHeadline(entry.title);
     if (!title || title.length < 18) continue;
@@ -394,15 +387,8 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
     const ageMs = now - Date.parse(entry.publishedAt);
     if (ageMs > MAX_AGE_MS) continue;
 
-    // Topic search wires must resolve to an approved outlet in REPUTABLE_DOMAINS
-    let meta: SourceMeta | null;
-    if (feed.isTopicSearch) {
-      const domainUrl = feed.isBingSearch
-        ? entryUrl
-        : entry.sourceUrl || entryUrl;
-      meta = getReputableMeta(domainUrl);
-      if (!meta) continue;
-    } else if (feed.isGoogleProxy) {
+    let meta: SourceMeta;
+    if (feed.isGoogleProxy) {
       meta = {
         name: feed.name,
         domain: feed.domain,
@@ -454,8 +440,6 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
       url: entryUrl,
       publishedAt: entry.publishedAt,
       section: feed.section,
-      topicSlug: feed.topicSlug,
-      topicLabel: feed.topicLabel,
       name: meta.name,
       domain: meta.domain,
       region: meta.region,
@@ -552,7 +536,6 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
     ][];
     sectionEntries.sort((a, b) => b[1] - a[1]);
     const section = sectionEntries[0][1] > 0 ? sectionEntries[0][0] : primary.section;
-    const topicMember = sortedMembers.find((m) => m.topicSlug && m.topicLabel);
 
     const latestPublished = sortedMembers.reduce(
       (acc, m) => (m.publishedAt > acc ? m.publishedAt : acc),
@@ -599,13 +582,6 @@ function clusterArticles(articles: RawArticle[]): StorySummary[] {
       title: primary.title,
       summary: summaryText,
       section,
-      sectionLabel:
-        topicMember && section === topicMember.topicSlug
-          ? topicMember.topicLabel
-          : undefined,
-      matchedTopic: topicMember
-        ? { slug: topicMember.topicSlug!, label: topicMember.topicLabel! }
-        : undefined,
       publishedAt: latestPublished,
       sources,
       primarySource: primary.name,
@@ -623,16 +599,15 @@ function curateBalancedEdition(
   sections: EditionSection[],
   previousIds?: Set<string>
 ): StorySummary[] {
-  const customCount = sections.filter((s) => s.isCustom).length;
   const baseTargets: Record<string, number> = {
-    uk: Math.max(18, 24 - customCount),
-    world: Math.max(18, 24 - customCount),
-    business: Math.max(18, 24 - customCount),
-    politics: Math.max(14, 18 - Math.floor(customCount / 2)),
-    tech: Math.max(12, 16 - Math.floor(customCount / 2)),
-    sport: Math.max(14, 18 - Math.floor(customCount / 2)),
-    culture: Math.max(9, 12 - Math.floor(customCount / 3)),
-    health: Math.max(9, 12 - Math.floor(customCount / 3)),
+    uk: 24,
+    world: 24,
+    business: 24,
+    politics: 18,
+    tech: 16,
+    sport: 18,
+    culture: 12,
+    health: 12,
   };
 
   const nowMs = Date.now();
@@ -653,11 +628,7 @@ function curateBalancedEdition(
       .filter((s) => s.section === sec.id && !usedIds.has(s.id))
       .sort((a, b) => effectiveRank(b) - effectiveRank(a));
 
-    const target = sec.isCustom
-      ? customCount <= 2
-        ? 10
-        : 8
-      : (baseTargets[sec.id] ?? 12);
+    const target = baseTargets[sec.id] ?? 12;
     const maxPerOutlet = sec.id === 'uk' ? 7 : 5;
 
     const catPicked: StorySummary[] = [];
@@ -751,8 +722,8 @@ async function enrichFeaturedStoryImages(
   const lead =
     stories.find(
       (s) =>
-        (s.sources.length >= 2 || Boolean(s.matchedTopic)) &&
-        (s.section === 'uk' || s.section === 'world' || Boolean(s.matchedTopic))
+        s.sources.length >= 2 &&
+        (s.section === 'uk' || s.section === 'world')
     ) ?? stories[0];
 
   const aboveFoldUsed = new Set<string>([lead.id]);
@@ -816,9 +787,7 @@ export async function fetchLatestEdition(
   explicitSlot?: EditionSlot
 ): Promise<{ edition: Edition; stats: UpdateStats }> {
   const start = Date.now();
-  const interestProfile = await loadInterestProfile(true);
-  const dynamicFeeds = buildDynamicInterestFeeds(interestProfile);
-  const allFeeds = [...RSS_FEEDS, ...dynamicFeeds];
+  const allFeeds = RSS_FEEDS;
 
   const settled = await Promise.allSettled(
     allFeeds.map((feed) => fetchSingleFeed(feed))
@@ -831,29 +800,17 @@ export async function fetchLatestEdition(
   settled.forEach((result, idx) => {
     if (result.status === 'fulfilled') {
       sourcesSucceeded++;
-      if (!allFeeds[idx].isTopicSearch && result.value.length > 0) {
+      if (result.value.length > 0) {
         activeSourceSet.add(allFeeds[idx].name);
-      } else if (allFeeds[idx].isTopicSearch) {
-        result.value.forEach((art) => activeSourceSet.add(art.name));
       }
       rawArticles.push(...result.value);
     }
   });
 
   const clustered = clusterArticles(rawArticles);
-  const { stories: interestScoredStories, sections } = applyInterestCuration(
-    clustered,
-    interestProfile
-  );
-  const curated = curateBalancedEdition(
-    interestScoredStories,
-    sections,
-    previousIds
-  );
-  const activeSections = sections.filter(
-    (sec) => !sec.isCustom || curated.some((s) => s.section === sec.id)
-  );
-  await enrichFeaturedStoryImages(curated, activeSections);
+  const sections = DEFAULT_EDITION_SECTIONS;
+  const curated = curateBalancedEdition(clustered, sections, previousIds);
+  await enrichFeaturedStoryImages(curated, sections);
 
   const now = new Date();
   const slotInfo = resolveEditionSlotInfo(now, explicitSlot);
@@ -864,7 +821,7 @@ export async function fetchLatestEdition(
     editionDay: slotInfo.editionDay,
     editionSlot: slotInfo.editionSlot,
     stories: curated,
-    sections: activeSections,
+    sections,
     sourcesChecked: allFeeds.length,
     sourcesSucceeded,
     activeSourceNames: Array.from(activeSourceSet).sort(),

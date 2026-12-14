@@ -6,8 +6,6 @@ import {
   ChevronDown,
   RefreshCw,
   Search,
-  ThumbsUp,
-  Trash2,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +17,6 @@ import type {
   NewsSection,
   UpdateStats,
 } from '@/lib/types';
-import { useInterests } from './InterestsContext';
 
 interface MastheadProps {
   editionId?: string;
@@ -57,19 +54,6 @@ const SLOT_SHORT_LABELS: Record<EditionSlot, string> = {
 };
 
 const SLOT_ORDER: EditionSlot[] = ['morning', 'midday', 'evening'];
-
-function formatInterestAge(iso: string): string {
-  const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return 'Recent';
-  const days = Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  const years = Math.floor(days / 365);
-  return `${years}y ago`;
-}
 
 function formatUpdatedTime(iso: string): string {
   if (!iso) return 'Just now';
@@ -130,13 +114,10 @@ export function Masthead({
   updateError,
 }: MastheadProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [topicsOpen, setTopicsOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<string>(
     editionDay || updatedAt.slice(0, 10)
   );
   const pickerRef = useRef<HTMLDivElement | null>(null);
-  const topicsRef = useRef<HTMLDivElement | null>(null);
-  const { topics, deleteTopic, lastTopicToast } = useInterests();
 
   const dayGroups = useMemo(() => {
     const map = new Map<
@@ -178,22 +159,18 @@ export function Masthead({
   );
 
   useEffect(() => {
-    if (!pickerOpen && !topicsOpen) return;
+    if (!pickerOpen) return;
 
     function handlePointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (pickerRef.current && !pickerRef.current.contains(target)) {
         setPickerOpen(false);
       }
-      if (topicsRef.current && !topicsRef.current.contains(target)) {
-        setTopicsOpen(false);
-      }
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setPickerOpen(false);
-        setTopicsOpen(false);
       }
     }
 
@@ -203,7 +180,7 @@ export function Masthead({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [pickerOpen, topicsOpen]);
+  }, [pickerOpen]);
 
   const slotLabel = getEditionSlotLabel(updatedAt, editionSlot);
   const hasArchiveOptions = dayGroups.length > 0;
@@ -426,13 +403,6 @@ export function Masthead({
             >
               14-Day Archive
             </Link>
-            <span className="text-[#D4CCC0]">·</span>
-            <Link
-              href="/interests"
-              className="text-[#8B1E24] hover:underline transition-colors"
-            >
-              My Curated Desk
-            </Link>
           </div>
         </div>
 
@@ -451,19 +421,9 @@ export function Masthead({
                   className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 font-ui text-[11px] sm:text-xs uppercase tracking-[0.1em] transition-colors ${
                     isActive
                       ? 'bg-[#141413] text-[#F7F4EE] font-semibold'
-                      : sec.isCustom
-                        ? 'text-[#8B1E24] font-semibold hover:bg-[#EFEAE0]'
-                        : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
+                      : 'text-[#5C574F] hover:text-[#141413] hover:bg-[#EFEAE0]'
                   }`}
                 >
-                  {sec.isCustom && (
-                    <ThumbsUp
-                      className={`h-3 w-3 shrink-0 ${
-                        isActive ? 'text-[#F7F4EE]' : 'text-[#8B1E24]'
-                      }`}
-                      fill="currentColor"
-                    />
-                  )}
                   <span>{getSectionLabel(sec.id, sec.label)}</span>
                 </Link>
               );
@@ -471,125 +431,6 @@ export function Masthead({
           </nav>
 
           <div className="flex items-center gap-2 w-full lg:w-auto lg:shrink-0 min-w-0">
-            <div ref={topicsRef} className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => setTopicsOpen((prev) => !prev)}
-                aria-expanded={topicsOpen}
-                aria-haspopup="dialog"
-                className={`inline-flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 font-ui text-[11px] uppercase tracking-[0.08em] transition-colors ${
-                  topicsOpen
-                    ? 'border-[#141413] bg-[#141413] text-[#F7F4EE]'
-                    : 'border-[#D4CCC0] bg-[#EFEAE0]/70 text-[#141413] hover:border-[#141413]'
-                }`}
-              >
-                <ThumbsUp
-                  className={`h-3 w-3 ${
-                    topics.length > 0 && !topicsOpen ? 'text-[#8B1E24]' : ''
-                  }`}
-                  fill={topics.length > 0 ? 'currentColor' : 'none'}
-                />
-                <span>Topics</span>
-                {topics.length > 0 && (
-                  <span
-                    className={`px-1 py-0.2 text-[10px] font-bold ${
-                      topicsOpen
-                        ? 'bg-[#F7F4EE] text-[#141413]'
-                        : 'bg-[#8B1E24] text-[#F7F4EE]'
-                    }`}
-                  >
-                    {topics.length}
-                  </span>
-                )}
-              </button>
-
-              {topicsOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Your Curated Interests"
-                  className="absolute left-0 lg:left-auto lg:right-0 top-full mt-2 z-50 w-[min(92vw,360px)] border border-[#141413] bg-[#F7F4EE] p-4 shadow-[0_8px_24px_rgba(20,20,19,0.14)]"
-                >
-                  <div className="flex items-center justify-between border-b border-[#D4CCC0] pb-2">
-                    <span className="inline-flex items-center gap-1.5 font-ui text-[10px] font-bold uppercase tracking-[0.14em] text-[#141413]">
-                      <ThumbsUp
-                        className="h-3 w-3 text-[#8B1E24]"
-                        fill="currentColor"
-                      />
-                      <span>Curated Interests (Recency-Weighted)</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setTopicsOpen(false)}
-                      aria-label="Close interests panel"
-                      className="cursor-pointer text-[#5C574F] hover:text-[#141413]"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  {topics.length === 0 ? (
-                    <p className="mt-3 font-editorial text-sm leading-relaxed text-[#5C574F]">
-                      Click the thumbs-up icon beside any headline to build your
-                      personal interest profile. Recent topics automatically
-                      guide future wire searches and header sections.
-                    </p>
-                  ) : (
-                    <>
-                      <p className="mt-2 font-ui text-[10px] leading-relaxed text-[#5C574F]">
-                        Ordered by recency and frequency. New topics overtake
-                        older ones automatically over time.
-                      </p>
-                      <ul className="mt-2.5 max-h-64 overflow-y-auto divide-y divide-[#D4CCC0]">
-                        {topics.map((topic, idx) => (
-                          <li
-                            key={topic.slug}
-                            className="py-2 first:pt-1 last:pb-1 flex items-start justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-display text-sm font-bold text-[#141413] truncate">
-                                  {idx + 1}. {topic.label}
-                                </span>
-                                <span className="font-ui text-[10px] uppercase tracking-[0.06em] text-[#8B1E24] font-semibold shrink-0">
-                                  {formatInterestAge(topic.lastLikedAt)}
-                                </span>
-                              </div>
-                              {topic.keywords.length > 0 && (
-                                <p className="mt-0.5 font-ui text-[10px] text-[#5C574F] truncate">
-                                  {topic.keywords.slice(0, 4).join(' · ')}
-                                </p>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => void deleteTopic(topic.slug)}
-                              aria-label={`Remove ${topic.label} from interests`}
-                              title={`Remove ${topic.label}`}
-                              className="cursor-pointer p-1 text-[#5C574F] hover:text-[#8B1E24] shrink-0"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTopicsOpen(false);
-                          onUpdateNews();
-                        }}
-                        disabled={isUpdating || isLoadingEdition}
-                        className="mt-3 w-full cursor-pointer border border-[#141413] bg-[#141413] px-3 py-1.5 font-ui text-[10px] font-semibold uppercase tracking-[0.12em] text-[#F7F4EE] hover:bg-[#8B1E24] hover:border-[#8B1E24] transition-colors disabled:opacity-60"
-                      >
-                        Refresh Edition with My Topics
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-
             <div className="relative flex-1 min-w-0 lg:flex-none lg:w-56">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#5C574F]" />
               <input
@@ -616,8 +457,8 @@ export function Masthead({
           </div>
         </div>
 
-        {/* Live Interest / Update Feedback Strip */}
-        {(lastTopicToast || updateStats || updateError) && (
+        {/* Live Update Feedback Strip */}
+        {(updateStats || updateError) && (
           <div
             role="status"
             className={`mt-2 px-3 py-2 border font-ui text-xs flex flex-wrap items-center justify-between gap-2 ${
@@ -626,15 +467,7 @@ export function Masthead({
                 : 'border-[#1D3557]/30 bg-[#EFEAE0] text-[#141413]'
             }`}
           >
-            {lastTopicToast ? (
-              <span className="inline-flex items-center gap-1.5">
-                <ThumbsUp
-                  className="h-3.5 w-3.5 text-[#8B1E24]"
-                  fill="currentColor"
-                />
-                <span>{lastTopicToast}</span>
-              </span>
-            ) : updateError ? (
+            {updateError ? (
               <span>{updateError}</span>
             ) : (
               <span>

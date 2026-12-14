@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { SourcesDirectoryClient } from '@/components/SourcesDirectoryClient';
 import { REPUTABLE_DOMAINS } from '@/lib/sources';
-import { loadInterestProfile, loadStoriesByDomain } from '@/lib/storage';
+import { loadStoriesByDomain } from '@/lib/storage';
 
 export async function generateMetadata({
   params,
@@ -37,17 +37,13 @@ async function SourceDetailLoader({
     notFound();
   }
 
-  const [stories, profile] = await Promise.all([
-    loadStoriesByDomain(decodedDomain, 60),
-    loadInterestProfile(),
-  ]);
+  const stories = await loadStoriesByDomain(decodedDomain, 60);
 
   return (
     <SourcesDirectoryClient
       entries={[]}
       selectedSource={{ domain: decodedDomain, meta }}
       sourceStories={stories}
-      initialInterests={profile}
     />
   );
 }

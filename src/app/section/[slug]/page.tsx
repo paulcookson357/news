@@ -5,7 +5,6 @@ import { SectionPageClient } from '@/components/SectionPageClient';
 import { DEFAULT_EDITION_SECTIONS, getSectionLabel } from '@/lib/sources';
 import {
   loadEdition,
-  loadInterestProfile,
   loadSectionStories,
 } from '@/lib/storage';
 
@@ -28,30 +27,25 @@ async function SectionLoader({ params }: { params: Promise<{ slug: string }> }) 
   const { slug } = await params;
   const decodedSlug = decodeURIComponent(slug).trim().toLowerCase();
 
-  const [stories, edition, profile] = await Promise.all([
+  const [stories, edition] = await Promise.all([
     loadSectionStories(decodedSlug, 60),
     loadEdition(),
-    loadInterestProfile(),
   ]);
 
+  const coreIds = new Set(DEFAULT_EDITION_SECTIONS.map((s) => s.id));
+  const editionCore =
+    edition?.sections?.filter((s) => coreIds.has(s.id)) ?? [];
   const baseSections =
-    edition?.sections && edition.sections.length > 0
-      ? edition.sections.filter((s) => s.id !== 'environment')
-      : DEFAULT_EDITION_SECTIONS;
+    editionCore.length > 0 ? editionCore : DEFAULT_EDITION_SECTIONS;
 
-  const matchedTopic = profile.topics.find((t) => t.slug === decodedSlug);
   const customLabel =
-    matchedTopic?.label ??
     baseSections.find((s) => s.id === decodedSlug)?.label ??
     stories.find((s) => s.sectionLabel)?.sectionLabel;
   const label = getSectionLabel(decodedSlug, customLabel);
 
   const allSections = baseSections.some((s) => s.id === decodedSlug)
     ? baseSections
-    : [
-        ...baseSections,
-        { id: decodedSlug, label, isCustom: Boolean(matchedTopic) },
-      ];
+    : [...baseSections, { id: decodedSlug, label }];
 
   return (
     <SectionPageClient
@@ -60,7 +54,6 @@ async function SectionLoader({ params }: { params: Promise<{ slug: string }> }) 
       initialStories={stories}
       allSections={allSections}
       initialUpdatedAt={edition?.updatedAt}
-      initialInterests={profile}
     />
   );
 }

@@ -11,44 +11,9 @@ export type StoryCategory = CoreCategory | (string & {});
 export type NewsSection = 'front' | StoryCategory;
 export type EditionSlot = 'morning' | 'midday' | 'evening';
 
-export interface MatchedTopic {
-  slug: string;
-  label: string;
-}
-
 export interface EditionSection {
   id: StoryCategory;
   label: string;
-  isCustom?: boolean;
-  weight?: number;
-}
-
-export interface InterestTopic {
-  slug: string;
-  label: string;
-  searchQueries: string[];
-  keywords: string[];
-  cumulativeScore: number;
-  effectiveWeight: number;
-  likeCount: number;
-  lastLikedAt: string;
-}
-
-export interface InterestKeyword {
-  keyword: string;
-  displayTerm: string;
-  isProperNoun: boolean;
-  topicSlug: string;
-  cumulativeScore: number;
-  effectiveWeight: number;
-  hitCount: number;
-  lastLikedAt: string;
-}
-
-export interface InterestProfile {
-  likedStoryIds: string[];
-  topics: InterestTopic[];
-  keywords: InterestKeyword[];
 }
 
 export interface SourceMeta {
@@ -71,7 +36,6 @@ export interface StorySummary {
   summary: string;
   section: StoryCategory;
   sectionLabel?: string;
-  matchedTopic?: MatchedTopic;
   publishedAt: string;
   sources: StorySource[];
   primarySource: string;
@@ -87,8 +51,6 @@ export interface RawArticle extends SourceMeta {
   url: string;
   publishedAt: string;
   section: StoryCategory;
-  topicSlug?: string;
-  topicLabel?: string;
   tokens: string[];
   properNouns: string[];
   imageUrl?: string;

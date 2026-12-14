@@ -6,7 +6,7 @@ import {
   type SourceDirectoryEntry,
 } from '@/components/SourcesDirectoryClient';
 import { REPUTABLE_DOMAINS } from '@/lib/sources';
-import { loadInterestProfile, loadLatestDispatches } from '@/lib/storage';
+import { loadLatestDispatches } from '@/lib/storage';
 
 export const metadata: Metadata = {
   title: 'Press Directory — The Meridian',
@@ -16,10 +16,7 @@ export const metadata: Metadata = {
 
 async function SourcesDirectoryLoader() {
   await connection();
-  const [recentStories, profile] = await Promise.all([
-    loadLatestDispatches(250),
-    loadInterestProfile(),
-  ]);
+  const recentStories = await loadLatestDispatches(250);
 
   const byPublisherName = new Map<string, SourceDirectoryEntry>();
   for (const [domain, meta] of Object.entries(REPUTABLE_DOMAINS)) {
@@ -49,9 +46,7 @@ async function SourcesDirectoryLoader() {
     (a, b) => b.recentCount - a.recentCount || a.meta.name.localeCompare(b.meta.name)
   );
 
-  return (
-    <SourcesDirectoryClient entries={entries} initialInterests={profile} />
-  );
+  return <SourcesDirectoryClient entries={entries} />;
 }
 
 export default function SourcesPage() {

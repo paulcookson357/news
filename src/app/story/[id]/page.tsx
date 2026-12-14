@@ -3,7 +3,6 @@ import { Suspense } from 'react';
 import { StoryDeepDiveClient } from '@/components/StoryDeepDiveClient';
 import {
   loadDeepDive,
-  loadInterestProfile,
   loadRelatedStories,
   loadStoryById,
 } from '@/lib/storage';
@@ -16,10 +15,9 @@ async function StoryDeepDiveLoader({
   await connection();
   const { id } = await params;
   const decodedId = decodeURIComponent(id);
-  const [initialStory, initialArticle, initialInterests] = await Promise.all([
+  const [initialStory, initialArticle] = await Promise.all([
     loadStoryById(decodedId),
     loadDeepDive(decodedId),
-    loadInterestProfile(),
   ]);
 
   const section = initialArticle?.section ?? initialStory?.section ?? 'world';
@@ -31,7 +29,6 @@ async function StoryDeepDiveLoader({
       initialStory={initialStory}
       initialArticle={initialArticle}
       relatedStories={relatedStories}
-      initialInterests={initialInterests}
     />
   );
 }

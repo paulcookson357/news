@@ -3,9 +3,8 @@
 import Link from 'next/link';
 import { ArrowRight, Globe2 } from 'lucide-react';
 import { useState } from 'react';
-import type { InterestProfile, SourceMeta, StorySummary } from '@/lib/types';
+import type { SourceMeta, StorySummary } from '@/lib/types';
 import { Footer } from './Footer';
-import { InterestsProvider } from './InterestsContext';
 import { StoryCard } from './StoryCard';
 import { SubPageHeader } from './SubPageHeader';
 
@@ -22,14 +21,12 @@ interface SourcesDirectoryClientProps {
     meta: SourceMeta;
   };
   sourceStories?: StorySummary[];
-  initialInterests?: InterestProfile;
 }
 
 export function SourcesDirectoryClient({
   entries,
   selectedSource,
   sourceStories = [],
-  initialInterests,
 }: SourcesDirectoryClientProps) {
   const [visibleCount, setVisibleCount] = useState(24);
   const [regionFilter, setRegionFilter] = useState('all');
@@ -39,7 +36,6 @@ export function SourcesDirectoryClient({
     const hasMore = shownStories.length < sourceStories.length;
 
     return (
-      <InterestsProvider initialProfile={initialInterests}>
         <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
           <SubPageHeader activePath="/sources" />
 
@@ -112,7 +108,6 @@ export function SourcesDirectoryClient({
 
           <Footer />
         </div>
-      </InterestsProvider>
     );
   }
 
@@ -141,7 +136,6 @@ export function SourcesDirectoryClient({
   });
 
   return (
-    <InterestsProvider initialProfile={initialInterests}>
       <div className="min-h-screen flex flex-col bg-[#F7F4EE]">
         <SubPageHeader activePath="/sources" />
 
@@ -216,6 +210,5 @@ export function SourcesDirectoryClient({
 
         <Footer />
       </div>
-    </InterestsProvider>
   );
 }

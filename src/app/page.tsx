@@ -5,7 +5,6 @@ import { fetchLatestEdition } from '@/lib/aggregator';
 import {
   listEditionArchive,
   loadEdition,
-  loadInterestProfile,
 } from '@/lib/storage';
 
 async function LiveFrontPage({
@@ -17,10 +16,9 @@ async function LiveFrontPage({
   const resolvedParams = await searchParams;
   const requestedId = resolvedParams.edition?.trim() || undefined;
 
-  const [loaded, archive, initialInterests] = await Promise.all([
+  const [loaded, archive] = await Promise.all([
     loadEdition(requestedId),
     listEditionArchive(),
-    loadInterestProfile(),
   ]);
 
   let edition = loaded;
@@ -39,7 +37,6 @@ async function LiveFrontPage({
     <FrontPageClient
       initialEdition={edition}
       initialArchive={initialArchive}
-      initialInterests={initialInterests}
     />
   );
 }
