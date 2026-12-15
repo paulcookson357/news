@@ -384,6 +384,19 @@ async function fetchSingleFeed(feed: FeedConfig): Promise<RawArticle[]> {
       continue;
     }
 
+    if (feed.allowedLinkHosts && feed.allowedLinkHosts.length > 0) {
+      try {
+        const host = new URL(entryUrl).hostname.toLowerCase().replace(/^www\./, '');
+        const allowed = feed.allowedLinkHosts.some((allowedHost) => {
+          const normalized = allowedHost.toLowerCase().replace(/^www\./, '');
+          return host === normalized || host.endsWith(`.${normalized}`);
+        });
+        if (!allowed) continue;
+      } catch {
+        continue;
+      }
+    }
+
     const ageMs = now - Date.parse(entry.publishedAt);
     if (ageMs > MAX_AGE_MS) continue;
 
